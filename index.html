@@ -1,17 +1,36 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Dominó Mini App</title>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="styles.css" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>QvaDomino</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <main id="app">
-    <h1 id="saludo">Cargando...</h1>
-    <p id="estado">Esperando a Telegram</p>
-  </main>
-  <script src="app.js"></script>
+<main id="lobby">
+  <h1>QvaDomino</h1>
+  <p id="hello">Conectando…</p>
+  <label>Meta <select id="target"><option>100</option><option selected>200</option></select></label>
+  <label>Puntos <select id="mode"><option value="rivales">De los contrarios</option><option value="todos">Todos los de la mesa</option></select></label>
+  <button id="create" disabled>Crear sala</button>
+  <input id="code" maxlength="5" placeholder="Código" autocomplete="off">
+  <button id="join" disabled>Entrar a la sala</button>
+</main>
+
+<main id="table" hidden>
+  <header>
+    <span id="score"></span>
+    <button id="share">Invitar</button>
+    <button id="exit">Salir</button>
+  </header>
+  <div id="players"></div>
+  <div id="board"></div>
+  <p id="msg"></p>
+  <div id="actions"></div>
+  <div id="hand"></div>
+</main>
+
+<script src="app.js"></script>
 </body>
 </html>
