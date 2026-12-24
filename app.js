@@ -315,11 +315,11 @@ function pass(who = me) {
 // ----- Bots (los mueve el teléfono del anfitrión) -----
 let botWaiting = false;
 function botTurn() {
-  if (botWaiting || !host || g?.status !== 'play' || !seats[g.turn]?.bot) return;
+  if (botWaiting || picking || !host || g?.status !== 'play' || !seats[g.turn]?.bot) return;
   botWaiting = true;
   setTimeout(() => {
     botWaiting = false;
-    if (busy || g.status !== 'play' || !seats[g.turn]?.bot) return;
+    if (busy || picking || g.status !== 'play' || !seats[g.turn]?.bot) return;
     const who = g.turn, c = g.chain || [];
     const value = t => pts([t]) + (t[0] === t[1] ? 20 : 0);
     const best = (hands[who] || []).filter(playable).sort((a, b) => value(b) - value(a))[0];
@@ -363,36 +363,67 @@ function animate(c) {
   before = { chain: c.map(key), counts: g.counts || [], turn: g.turn };
 }
 
-// ----- Revolver y conteo final -----
-let shuffled = '', counted = '';
+// ----- Revolver, escoger y conteo final -----
+let shuffled = '', counted = '', picking = false, picked = 0;
 function showEffects(c) {
+  if (picking && g.status !== 'play') endPick();
   if (g.status === 'play' && !c.length && hand.length === 7 && shuffled !== hand.join()) {
-    shuffled = hand.join();
-    const r = $('board').getBoundingClientRect(), rnd = () => `translate(${(Math.random() - .5) * r.width * .7}px,${(Math.random() - .5) * r.height * .6}px) rotate(${Math.random() * 360}deg)`;
-    for (let i = 0; i < 28; i++) {
-      const b = document.createElement('div');
-      b.className = 'loose';
-      b.style.left = r.left + r.width / 2 + 'px'; b.style.top = r.top + r.height / 2 + 'px';
-      document.body.append(b);
-      if (b.animate) b.animate([rnd(), rnd(), rnd(), rnd()].map(transform => ({ transform })), { duration: 1800, fill: 'forwards' }).onfinish = () => b.remove();
-      else b.remove();
-    }
+    shuffled = hand.join(); startPick();
   }
   if (['end', 'match'].includes(g.status) && g.rest && counted !== g.rest.join('|')) {
-    counted = g.rest.join('|');
-    const box = document.createElement('div');
-    box.className = 'reveal';
-    g.rest.forEach((list, i) => {
-      const tiles = list ? list.split(' ') : [], row = document.createElement('div'), name = document.createElement('b');
-      name.textContent = `${seats[i]?.name || 'Jugador'}: ${pts(tiles)} puntos`;
-      row.append(name, ...tiles.map(t => tileEl(t, false)));
-      box.append(row);
-    });
-    box.onclick = () => box.remove();
-    document.body.append(box);
-    setTimeout(() => box.classList.add('down'), 4500);
-    setTimeout(() => box.remove(), 6000);
+    counted = g.rest.join('|'); countUp();
   }
+}
+function endPick() { picking = false; document.querySelector('.pick')?.remove(); }
+function startPick() {
+  endPick(); picking = true; picked = 0;
+  const r = $('board').getBoundingClientRect(), box = document.createElement('div');
+  box.className = 'pick';
+  Object.assign(box.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+  const spot = () => [Math.random() * (r.width - 30), Math.random() * (r.height - 48)];
+  const move = ([x, y]) => ({ transform: `translate(${x}px,${y}px) rotate(${Math.random() * 360}deg)` });
+  for (let i = 0; i < 28; i++) {
+    const b = document.createElement('div');
+    b.className = 'loose';
+    const end = [(i % 4 + .5) * r.width / 4 - 13, (Math.floor(i / 4) + .5) * r.height / 7 - 22];
+    b.style.transform = `translate(${end[0]}px,${end[1]}px)`;
+    box.append(b);
+    b.animate?.([move(spot()), move(spot()), move(spot()), move(spot()), move(spot()), { transform: b.style.transform }], { duration: 2600, easing: 'ease-in-out' });
+  }
+  const ready = Date.now() + 2600;
+  const take = e => {
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    if (Date.now() < ready || picked >= 7 || !el?.classList.contains('loose') || el.parentNode !== box) return;
+    el.remove(); picked++;
+    navigator.vibrate?.(15);
+    render();
+    if (picked === 7) setTimeout(() => { endPick(); render(); botTurn(); }, 400);
+  };
+  box.onpointerdown = box.onpointermove = take;
+  document.body.append(box);
+}
+function countUp() {
+  const box = document.createElement('div'), total = document.createElement('h3'), us = me % 2;
+  box.className = 'reveal';
+  let sum = 0;
+  g.rest.forEach((list, i) => {
+    const tiles = list ? list.split(' ') : [], row = document.createElement('div'), name = document.createElement('b');
+    const counts = g.winner >= 0 && (g.mode === 'todos' || i % 2 !== g.winner);
+    name.textContent = `${seats[i]?.name || 'Jugador'}: ${tiles.map(t => +t[0] + +t[1]).join(' + ') || 0} = ${pts(tiles)}${counts ? '' : ' (no suma)'}`;
+    row.append(name, ...tiles.map(t => tileEl(t, false)));
+    row.style.visibility = 'hidden';
+    box.append(row);
+    setTimeout(() => {
+      row.style.visibility = 'visible';
+      if (counts) sum += pts(tiles);
+      total.textContent = g.winner < 0 ? 'Empate: no suma' : `${g.winner === us ? 'Ganamos' : 'Ganan ellos'}: +${sum}`;
+    }, 500 + i * 900);
+  });
+  const ok = document.createElement('button');
+  ok.textContent = 'Continuar';
+  ok.onclick = () => { box.classList.add('down'); setTimeout(() => box.remove(), 700); };
+  box.append(total, ok);
+  document.body.append(box);
 }
 
 // ----- Pantalla -----
@@ -502,7 +533,7 @@ function drawChainCanvas(c) {
   // Fila a lo largo de la mesa: corre arriba y abajo desde la salida y dobla en los extremos
   const K = Math.min(1.3, wCanvas / 200), W = wCanvas / K, H = hCanvas / K;
   ctx.scale(K, K);
-  const S = 17, L = 32, G = 4, pad = 8;
+  const S = 17, L = 32, G = 1, pad = 8;
   const found = c.findIndex(t => key(t) === key(g.first || '66'));
   const a = found < 0 ? Math.floor(c.length / 2) : found;
   const flip = t => t[1] + t[0];
@@ -564,6 +595,7 @@ function render() {
   $('msg').textContent = status(us);
   animate(c);
   showEffects(c);
+  if (picking) $('msg').textContent = `Pasa el dedo y coge tus fichas (${picked}/7)`;
 
   if (['end', 'match'].includes(g.status) && !countedHand) {
     countedHand = true;
@@ -576,11 +608,12 @@ function render() {
     }
   }
 
-  $('hand').replaceChildren(...hand.map(t => {
+  $('hand').replaceChildren(...(picking ? hand.slice(0, picked) : hand).map(t => {
     const el = tileEl(t, false, 'button');
-    el.disabled = !mine || !playable(t);
+    el.disabled = !picking && (!mine || !playable(t));
     if (sel === t) el.classList.add('sel');
     el.onclick = () => {
+      if (picking) return;
       const s = sides(t, c), e = ends(c);
       if (s.L && s.R && e[0] !== e[1]) { sel = t; render(); }
       else play(t, s.R ? 'R' : 'L');
@@ -594,7 +627,7 @@ function render() {
     button('Izquierda (' + e[0] + ')', () => play(sel, 'L'));
     button('Derecha (' + e[1] + ')', () => play(sel, 'R'));
   }
-  if (mine && hand.length && !hand.some(playable)) button('Paso', () => pass());
+  if (mine && !picking && hand.length && !hand.some(playable)) button('Paso', () => pass());
   if (host && g.status === 'wait' && Object.keys(seats).length < 4)
     button('Completar con bots', () => rpc('add_bots', { p_code: room }).then(sync).catch(fail));
   if (host && Object.keys(seats).length === 4 && ['wait', 'end', 'match'].includes(g.status))
