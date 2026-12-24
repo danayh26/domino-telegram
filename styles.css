@@ -168,3 +168,22 @@ body{background:linear-gradient(180deg,#56604a 0,#2b261f 22%,#17130f 100%)}
 .drink-slot{width:44px;height:44px;border:3px solid #78827d;background:#1a211e}
 .drink-slot img{width:38px;height:46px;transform:translateY(-8px);filter:drop-shadow(0 4px 3px #000a)}
 #hand{background:linear-gradient(180deg,#48534e,#232a27);border:0;border-bottom:8px solid #141a17;gap:4px}
+
+/* Inicio con relieve */
+#lobby h1{font-size:2.2rem;color:var(--gold);text-shadow:0 3px 0 #7c520d,0 8px 14px #000a}
+.hero-card,.featured-card{border:1px solid #f2b84b55;box-shadow:0 6px 0 #0d0f11,0 16px 26px #000a,inset 0 1px 0 #fff2}
+.hero-card{background:radial-gradient(circle at 80% 0,#2f6b55,#17352d 70%)}
+.featured-card{background:linear-gradient(135deg,#6b2342,#2c1220)}
+.cta{font-size:1.2rem;box-shadow:0 5px 0 #7c520d,0 10px 18px #0008}
+/* Soportes de madera */
+.backs{background:linear-gradient(#a8713f,#5d3a1e);padding:3px 4px 6px;border-radius:6px;box-shadow:0 4px 8px #0009}
+#hand{background:linear-gradient(#a8713f,#4a2d17);border-bottom-color:#2f1c0e}
+/* Revolver y conteo */
+.loose{position:fixed;width:17px;height:30px;margin:-15px 0 0 -8px;border-radius:4px;background:#f5f0e2;border:1px solid #7d7053;box-shadow:0 3px 5px #0009;z-index:30;pointer-events:none}
+.reveal{position:fixed;inset:12% 8px auto;z-index:31;background:#14181cf2;border:2px solid var(--gold);border-radius:16px;padding:10px;display:flex;flex-direction:column;gap:10px}
+.reveal>div{display:flex;flex-wrap:wrap;gap:4px}
+.reveal b{width:100%}
+.reveal .tile{--u:24px}
+.reveal .tile{transition:transform .5s}
+.reveal.down .tile{transform:rotateY(180deg);background:#d8ccb0}
+.reveal.down .half{visibility:hidden}

@@ -348,7 +348,7 @@ async function settle() {
       scores[w] += won;
     }
     await rpc('save_room', { p_code: room, p_version: version, p_hands: {}, p_game: { ...g, scores, starter, winner: w, won, team,
-      status: w >= 0 && scores[w] >= g.target ? 'match' : 'end' } });
+      rest: [0, 1, 2, 3].map(i => (hands[i] || []).join(' ')), status: w >= 0 && scores[w] >= g.target ? 'match' : 'end' } });
   } catch (e) { fail(e); }
   settling = false;
 }
@@ -361,6 +361,38 @@ function animate(c) {
     seatEl(before.turn)?.classList.add('passed');
   }
   before = { chain: c.map(key), counts: g.counts || [], turn: g.turn };
+}
+
+// ----- Revolver y conteo final -----
+let shuffled = '', counted = '';
+function showEffects(c) {
+  if (g.status === 'play' && !c.length && hand.length === 7 && shuffled !== hand.join()) {
+    shuffled = hand.join();
+    const r = $('board').getBoundingClientRect(), rnd = () => `translate(${(Math.random() - .5) * r.width * .7}px,${(Math.random() - .5) * r.height * .6}px) rotate(${Math.random() * 360}deg)`;
+    for (let i = 0; i < 28; i++) {
+      const b = document.createElement('div');
+      b.className = 'loose';
+      b.style.left = r.left + r.width / 2 + 'px'; b.style.top = r.top + r.height / 2 + 'px';
+      document.body.append(b);
+      if (b.animate) b.animate([rnd(), rnd(), rnd(), rnd()].map(transform => ({ transform })), { duration: 1800, fill: 'forwards' }).onfinish = () => b.remove();
+      else b.remove();
+    }
+  }
+  if (['end', 'match'].includes(g.status) && g.rest && counted !== g.rest.join('|')) {
+    counted = g.rest.join('|');
+    const box = document.createElement('div');
+    box.className = 'reveal';
+    g.rest.forEach((list, i) => {
+      const tiles = list ? list.split(' ') : [], row = document.createElement('div'), name = document.createElement('b');
+      name.textContent = `${seats[i]?.name || 'Jugador'}: ${pts(tiles)} puntos`;
+      row.append(name, ...tiles.map(t => tileEl(t, false)));
+      box.append(row);
+    });
+    box.onclick = () => box.remove();
+    document.body.append(box);
+    setTimeout(() => box.classList.add('down'), 4500);
+    setTimeout(() => box.remove(), 6000);
+  }
 }
 
 // ----- Pantalla -----
@@ -470,7 +502,7 @@ function drawChainCanvas(c) {
   // Fila a lo largo de la mesa: corre arriba y abajo desde la salida y dobla en los extremos
   const K = Math.min(1.3, wCanvas / 200), W = wCanvas / K, H = hCanvas / K;
   ctx.scale(K, K);
-  const S = 17, L = 32, G = 2, pad = 8;
+  const S = 17, L = 32, G = 4, pad = 8;
   const found = c.findIndex(t => key(t) === key(g.first || '66'));
   const a = found < 0 ? Math.floor(c.length / 2) : found;
   const flip = t => t[1] + t[0];
@@ -531,6 +563,7 @@ function render() {
   drawChainCanvas(c);
   $('msg').textContent = status(us);
   animate(c);
+  showEffects(c);
 
   if (['end', 'match'].includes(g.status) && !countedHand) {
     countedHand = true;
@@ -605,7 +638,9 @@ $('saveProfile')?.addEventListener('click', () => {
   $('profileModal').close();
 });
 $('dailyClaim')?.addEventListener('click', () => {
-  pref.coins += 100; pref.streak += 1; savePref();
+  const today = new Date().toDateString();
+  if (pref.claimed === today) { $('featuredStatus').textContent = 'Ya cobraste hoy. Vuelve mañana.'; return; }
+  pref.claimed = today; pref.coins += 100; pref.streak += 1; savePref();
   say('Recompensa diaria reclamada (+100 monedas)');
 });
 $('buyEffect')?.addEventListener('click', () => {
