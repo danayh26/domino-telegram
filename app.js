@@ -69,6 +69,7 @@ async function sync() {
     render();
   }
   await settle();
+  botTurn();
 }
 async function poll() {
   try { if (!document.hidden) await sync(); }
@@ -130,29 +131,46 @@ async function send(game, newHands = {}) {
   busy = false; seen = '';
   await sync().catch(fail);
 }
-const advance = n => { n.turn = (me + 1) % 4; n.turnUid = seats[n.turn].uid; };
+const advance = (n, from) => { n.turn = (from + 1) % 4; n.turnUid = seats[n.turn].uid; };
 
-function play(t, side) {
+function play(t, side, who = me) {
   const c = [...(g.chain || [])], e = ends(c), fit = sides(t, c);
   let [a, b] = t;
   if (e && side === 'L') c.unshift(b === e[0] ? a + b : b + a);
   else if (e) c.push(a === e[1] ? a + b : b + a);
   else c.push(t);
-  const rest = hand.filter(x => x !== t);
+  const rest = (hands[who] || []).filter(x => x !== t);
   const n = { ...g, chain: c, counts: [...g.counts], must66: false, msg: '' };
-  n.counts[me] = rest.length;
+  n.counts[who] = rest.length;
   if (!rest.length || blocked(c)) {
-    Object.assign(n, { status: 'count', turnUid: '', out: rest.length ? -1 : me, last: me,
+    Object.assign(n, { status: 'count', turnUid: '', out: rest.length ? -1 : who, last: who,
       capi: !rest.length && a !== b && !!e && e[0] !== e[1] && fit.L && fit.R });
-  } else advance(n);
+  } else advance(n, who);
   sel = null;
-  send(n, { [me]: rest });
+  send(n, { [who]: rest });
 }
 
-function pass() {
-  const n = { ...g, msg: myName + ' pasó' };
-  advance(n);
+function pass(who = me) {
+  const n = { ...g, msg: seats[who].name + ' pasó' };
+  advance(n, who);
   send(n);
+}
+
+// ----- Bots (los mueve el teléfono del anfitrión) -----
+let botWaiting = false;
+function botTurn() {
+  if (botWaiting || !host || g?.status !== 'play' || !seats[g.turn]?.bot) return;
+  botWaiting = true;
+  setTimeout(() => {
+    botWaiting = false;
+    if (busy || g.status !== 'play' || !seats[g.turn]?.bot) return;
+    const who = g.turn, c = g.chain || [];
+    // Suelta primero los dobles y las fichas de más puntos
+    const value = t => pts([t]) + (t[0] === t[1] ? 20 : 0);
+    const best = (hands[who] || []).filter(playable).sort((a, b) => value(b) - value(a))[0];
+    if (best) play(best, sides(best, c).R ? 'R' : 'L', who);
+    else pass(who);
+  }, 1200);
 }
 
 // ----- Conteo (solo anfitrión) -----
@@ -243,7 +261,9 @@ function render() {
     button('Izquierda (' + e[0] + ')', () => play(sel, 'L'));
     button('Derecha (' + e[1] + ')', () => play(sel, 'R'));
   }
-  if (mine && hand.length && !hand.some(playable)) button('Paso', pass);
+  if (mine && hand.length && !hand.some(playable)) button('Paso', () => pass());
+  if (host && g.status === 'wait' && Object.keys(seats).length < 4)
+    button('Completar con bots', () => rpc('add_bots', { p_code: room }).then(sync).catch(fail));
   if (host && Object.keys(seats).length === 4 && ['wait', 'end', 'match'].includes(g.status))
     button({ wait: 'Empezar', end: 'Siguiente mano', match: 'Nueva partida' }[g.status], deal);
 }
