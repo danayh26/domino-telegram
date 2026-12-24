@@ -15,10 +15,31 @@ const myName = (user?.first_name || 'Jugador').slice(0, 20);
 const ALL = [];
 for (let a = 0; a <= 6; a++) for (let b = a; b <= 6; b++) ALL.push(`${a}${b}`);
 
+const svgDrink = (label, body, fill, cap = '#d9b44a', extra = '') =>
+  'data:image/svg+xml;utf8,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-label="${label}">` +
+    `<ellipse cx="32" cy="56" rx="16" ry="4" fill="#00000055"/>` +
+    `${body}` +
+    `<rect x="20" y="18" width="24" height="34" rx="6" fill="${fill}" stroke="#191c1f" stroke-width="2.5"/>` +
+    `<rect x="24" y="11" width="16" height="8" rx="3" fill="${cap}" stroke="#191c1f" stroke-width="2"/>` +
+    `${extra}</svg>`
+  );
+
 const DRINKS = {
-  pru: '🫙', guarapo: '🥃', cerveza: '🍺',
-  pina: '🍍', cafe: '☕', biberon: '🍼'
+  pru: svgDrink('Pru en pomo', '', '#7c3f1d', '#d97706',
+    '<rect x="22" y="28" width="20" height="14" rx="2" fill="#f4efe2" opacity=".9"/>'),
+  guarapo: svgDrink('Guarapo en vaso', '', '#94b83d', '#dce8b5',
+    '<path d="M22 24h20v24a4 4 0 0 1-4 4H26a4 4 0 0 1-4-4z" fill="#a3c644" stroke="#191c1f" stroke-width="2"/>'),
+  cerveza: svgDrink('Cerveza en lata', '', '#d49b27', '#e5e7eb',
+    '<rect x="20" y="20" width="24" height="7" fill="#fff8e7"/>'),
+  pina: svgDrink('Piña colada', '', '#f7d147', '#4ade80',
+    '<circle cx="42" cy="20" r="6" fill="#f59e0b" stroke="#191c1f" stroke-width="1.8"/><path d="M36 12l-6 14" stroke="#ef4444" stroke-width="3"/>'),
+  cafe: svgDrink('Café', '', '#3b2316', '#5c3824',
+    '<path d="M44 26h6a6 6 0 0 1 0 12h-6" fill="none" stroke="#3b2316" stroke-width="4"/>'),
+  biberon: svgDrink('Leche en biberón', '', '#f8fafc', '#60a5fa',
+    '<path d="M26 11l6-8 6 8z" fill="#fde68a" stroke="#191c1f" stroke-width="2"/>')
 };
+
 const pref = JSON.parse(localStorage.qv_pref || 'null') || {
   nick: myName, frame: 'classic', drink: 'pru', music: 'off',
   coins: 250, gems: 10, streak: 1, plays: 0, effectUnlocked: false, mute: false
@@ -45,6 +66,17 @@ const fail = e => say('Error: ' + e.message);
 
 // ----- Perfil, recompensas y audio -----
 function savePref() { localStorage.qv_pref = JSON.stringify(pref); paintHud(); }
+function setDrinkSlot(el, drinkKey) {
+  if (!el) return;
+  const src = DRINKS[drinkKey] || DRINKS.cafe;
+  let img = el.querySelector('img');
+  if (!img) {
+    img = document.createElement('img');
+    img.alt = '';
+    el.replaceChildren(img);
+  }
+  img.src = src;
+}
 function paintHud() {
   if ($('coinsPill')) $('coinsPill').textContent = '🪙 ' + pref.coins;
   if ($('gemsPill')) $('gemsPill').textContent = '💎 ' + pref.gems;
@@ -57,11 +89,9 @@ function paintHud() {
   const league = lvl >= 10 ? 'Oro' : lvl >= 4 ? 'Plata' : 'Bronce';
   if ($('statsLine')) $('statsLine').textContent = `Nivel ${lvl} · Liga ${league} · ${pref.plays} partidas`;
   ['drink0', 'drink1', 'drink2', 'drink3'].forEach((id, idx) => {
-    const el = $(id);
-    if (!el) return;
     const seatIdx = me >= 0 ? (me + idx) % 4 : idx;
     const s = seats?.[seatIdx];
-    el.textContent = idx === 0 ? DRINKS[pref.drink] : (DRINKS[s?.drink] || DRINKS.cafe);
+    setDrinkSlot($(id), idx === 0 ? pref.drink : (s?.drink || 'cafe'));
   });
 }
 
@@ -309,16 +339,16 @@ async function settle() {
 let before = null, flying = '';
 const seatEl = i => document.querySelector(`[data-seat="${i}"]`);
 function animate(c) {
-  const tiles = [...$('board').children];
+  const tiles = [...$('board').querySelectorAll('.tile')];
   if (before && g.counts && c.length === before.chain.length + 1) {
     const at = c.findIndex(t => !before.chain.includes(key(t)));
     const who = [0, 1, 2, 3].find(i => g.counts[i] < before.counts[i]);
-    if (at >= 0 && who !== undefined) fly(tiles[at], key(c[at]), who === me ? $('hand') : seatEl(who));
+    if (at >= 0 && who !== undefined && tiles[at]) fly(tiles[at], key(c[at]), who === me ? $('hand') : seatEl(who));
   } else if (before && before.turn !== g.turn && g.msg?.endsWith('pasó')) {
     seatEl(before.turn)?.classList.add('passed');
   }
   const i = c.findIndex(t => key(t) === flying);
-  if (i >= 0) tiles[i].style.visibility = 'hidden';
+  if (i >= 0 && tiles[i]) tiles[i].style.visibility = 'hidden';
   before = { chain: c.map(key), counts: g.counts || [], turn: g.turn };
 }
 function fly(tile, id, from) {
@@ -332,7 +362,7 @@ function fly(tile, id, from) {
   ghost.animate([{ transform: `translate(${dx}px,${dy}px) scale(1.8) rotate(25deg)` }, { transform: 'none' }],
     { duration: 500, easing: 'cubic-bezier(.2,.7,.3,1)' }).onfinish = () => {
       ghost.remove(); flying = '';
-      for (const el of $('board').children) el.style.visibility = '';
+      for (const el of $('board').querySelectorAll('.tile')) el.style.visibility = '';
     };
 }
 
@@ -392,7 +422,15 @@ function render() {
   paintHud();
 
   const c = g.chain || [];
-  $('board').replaceChildren(...c.map(t => tileEl(t, t[0] !== t[1])));
+  const perRow = 4;
+  const rows = [];
+  for (let i = 0; i < c.length; i += perRow) {
+    const row = document.createElement('div');
+    row.className = 'chain-row' + ((i / perRow) % 2 === 1 ? ' rev' : '');
+    row.append(...c.slice(i, i + perRow).map(t => tileEl(t, t[0] !== t[1])));
+    rows.push(row);
+  }
+  $('board').replaceChildren(...rows);
   $('msg').textContent = status(us);
   animate(c);
 
