@@ -2,7 +2,7 @@
 const SUPABASE_URL = "https://dnamgruvifhbwpbzgrfk.supabase.co";
 const SUPABASE_KEY = "sb_publishable_OvXD9lLEmHASBpBtOC1HLw_J6aLYIhK"; // clave pública
 // Enlace de tu Mini App según BotFather
-const APP_LINK = "";
+const APP_LINK = "https://t.me/qvadomino_bot";
 const CAPICUA_BONUS = 0;
 
 const tg = window.Telegram.WebApp;
@@ -63,6 +63,12 @@ function blocked(c) {
 }
 const say = text => { if ($('msg')) $('msg').textContent = text; if ($('hello')) $('hello').textContent = text; };
 const fail = e => say('Error: ' + e.message);
+
+function parseStartParam(raw) {
+  if (!raw) return null;
+  const m = String(raw).trim().toUpperCase().match(/^([A-Z0-9]{5})(?:-([0-3]))?$/);
+  return m ? { code: m[1], seat: m[2] !== undefined ? +m[2] : null } : null;
+}
 
 // ----- Perfil, recompensas y audio -----
 function savePref() { localStorage.qv_pref = JSON.stringify(pref); paintHud(); }
@@ -221,14 +227,18 @@ async function create() {
   await join(code);
 }
 
-// ----- Entrar o reconectar -----
-async function join(code) {
-  code = code.trim().toUpperCase();
-  if (!/^[A-Z0-9]{5}$/.test(code)) return say('El código tiene 5 caracteres');
-  await rpc('join_room', { p_code: code, p_name: pref.nick || myName });
-  room = code; localStorage.room = code; delete sessionStorage.left;
+// ----- Entrar o reconectar (soporta asiento de pareja) -----
+async function join(code, preferredSeat = null) {
+  const parsed = parseStartParam(code);
+  const cleanCode = (parsed?.code || code).trim().toUpperCase();
+  const seat = preferredSeat ?? parsed?.seat ?? null;
+  if (!/^[A-Z0-9]{5}$/.test(cleanCode)) return say('El código tiene 5 caracteres');
+  const args = { p_code: cleanCode, p_name: pref.nick || myName };
+  if (seat !== null) args.p_seat = seat;
+  await rpc('join_room', args);
+  room = cleanCode; localStorage.room = cleanCode; delete sessionStorage.left;
   $('lobby').hidden = true; $('table').hidden = false;
-  pushChat(`Entraste a la sala ${room}`, true);
+  pushChat(seat !== null ? `Entraste a la sala ${room} (pareja)` : `Entraste a la sala ${room}`, true);
   poll();
 }
 
@@ -384,11 +394,13 @@ function drawChainCanvas(c) {
   const rect = board.getBoundingClientRect();
   const wCanvas = Math.max(1, Math.floor(rect.width));
   const hCanvas = Math.max(1, Math.floor(rect.height));
-  if (canvas.width !== wCanvas || canvas.height !== hCanvas) {
-    canvas.width = wCanvas;
-    canvas.height = hCanvas;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  if (canvas.width !== wCanvas * dpr || canvas.height !== hCanvas * dpr) {
+    canvas.width = wCanvas * dpr;
+    canvas.height = hCanvas * dpr;
   }
   const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, wCanvas, hCanvas);
 
   ctx.save();
@@ -397,11 +409,7 @@ function drawChainCanvas(c) {
     ctx.rotate(Math.PI);
   }
 
-  const step = 26;
-  let x = wCanvas * 0.5;
-  let y = hCanvas - 32;
-  let dir = -1;
-  let laneShift = 0;
+  if (!c.length) { ctx.restore(); return; }
 
   const drawPips = (val, cx, cy) => {
     const coords = {
@@ -412,62 +420,121 @@ function drawChainCanvas(c) {
     ctx.fillStyle = '#1b2220';
     coords.forEach(([ox, oy]) => {
       ctx.beginPath();
-      ctx.arc(cx + ox * 4.2, cy + oy * 5.2, 1.7, 0, Math.PI * 2);
+      ctx.arc(cx + ox * 3.5, cy + oy * 4.2, 1.45, 0, Math.PI * 2);
       ctx.fill();
     });
   };
 
-  c.forEach((t, idx) => {
-    const isDouble = t[0] === t[1];
-    const w = isDouble ? 34 : 19;
-    const h = isDouble ? 19 : 36;
-
-    if (idx > 0) {
-      y += dir * (h * 0.5 + step * 0.55);
-      if (y < 26 && dir === -1) {
-        dir = 1;
-        laneShift += 52;
-        x = wCanvas * 0.5 + (laneShift % 2 === 0 ? -laneShift : laneShift) * 0.5;
-        y = 32;
-      } else if (y > hCanvas - 32 && dir === 1) {
-        dir = -1;
-        laneShift += 52;
-        x = wCanvas * 0.5 + (laneShift % 2 === 0 ? -laneShift : laneShift) * 0.5;
-        y = hCanvas - 32;
-      }
-    }
+  const drawTile = (t, x, y, horiz) => {
+    const w = horiz ? 32 : 17;
+    const h = horiz ? 17 : 32;
 
     ctx.fillStyle = 'rgba(0,0,0,.35)';
     ctx.beginPath();
-    ctx.roundRect(x - w / 2 + 2, y - h / 2 + 4, w, h, 4);
+    ctx.roundRect(x - w / 2 + 2, y - h / 2 + 3, w, h, 3.5);
     ctx.fill();
 
     ctx.fillStyle = '#f5f0e2';
     ctx.strokeStyle = '#1b2220';
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.roundRect(x - w / 2, y - h / 2, w, h, 4);
+    ctx.roundRect(x - w / 2, y - h / 2, w, h, 3.5);
     ctx.fill();
     ctx.stroke();
 
     ctx.beginPath();
-    if (isDouble) {
+    if (horiz) {
       ctx.moveTo(x, y - h / 2 + 2);
       ctx.lineTo(x, y + h / 2 - 2);
-    } else {
-      ctx.moveTo(x - w / 2 + 2, y);
-      ctx.lineTo(x + w / 2 - 2, y);
-    }
-    ctx.stroke();
-
-    if (isDouble) {
+      ctx.stroke();
       drawPips(t[0], x - w * 0.25, y);
       drawPips(t[1], x + w * 0.25, y);
     } else {
+      ctx.moveTo(x - w / 2 + 2, y);
+      ctx.lineTo(x + w / 2 - 2, y);
+      ctx.stroke();
       drawPips(t[0], x, y - h * 0.25);
       drawPips(t[1], x, y + h * 0.25);
     }
-  });
+    return { w, h };
+  };
+
+  const gap = 4;
+  const padX = 28;
+  const padY = 28;
+  const placements = [];
+
+  const anchorIdx = Math.max(0, c.findIndex(t => t === '66'));
+  const anchor = c[anchorIdx];
+  const anchorHoriz = anchor[0] === anchor[1];
+  const cx0 = wCanvas * 0.5;
+  const cy0 = hCanvas * 0.5;
+  const anchorBox = { w: anchorHoriz ? 32 : 17, h: anchorHoriz ? 17 : 32 };
+  placements.push({ t: anchor, x: cx0, y: cy0, horiz: anchorHoriz, w: anchorBox.w, h: anchorBox.h });
+
+  function walkBranch(indices, startX, startY, startBox, initialDir) {
+    let x = startX;
+    let y = startY;
+    let prevBox = startBox;
+    let dir = initialDir;
+    let turns = 0;
+
+    const sizeFor = (t, d) => {
+      const dbl = t[0] === t[1];
+      if (dbl) return d === 'up' || d === 'down' ? { w: 32, h: 17 } : { w: 17, h: 32 };
+      return d === 'left' || d === 'right' ? { w: 32, h: 17 } : { w: 17, h: 32 };
+    };
+
+    const stepFrom = (prev, box, d) => {
+      if (d === 'up') return { x: prev.x, y: prev.y - prev.h / 2 - box.h / 2 - gap };
+      if (d === 'down') return { x: prev.x, y: prev.y + prev.h / 2 + box.h / 2 + gap };
+      if (d === 'left') return { x: prev.x - prev.w / 2 - box.w / 2 - gap, y: prev.y };
+      return { x: prev.x + prev.w / 2 + box.w / 2 + gap, y: prev.y };
+    };
+
+    for (const idx of indices) {
+      const t = c[idx];
+      let box = sizeFor(t, dir);
+      let next = stepFrom({ x, y, ...prevBox }, box, dir);
+
+      const hitTop = next.y - box.h / 2 < padY;
+      const hitBottom = next.y + box.h / 2 > hCanvas - padY;
+      const hitLeft = next.x - box.w / 2 < padX;
+      const hitRight = next.x + box.w / 2 > wCanvas - padX;
+
+      if (hitTop || hitBottom || hitLeft || hitRight) {
+        turns++;
+        if (dir === 'up' || dir === 'down') {
+          const turnDir = turns % 2 === 1 ? 'left' : 'right';
+          const elbowBox = sizeFor(t, turnDir);
+          const elbowPos = stepFrom({ x, y, ...prevBox }, elbowBox, turnDir);
+          const outOfX = elbowPos.x - elbowBox.w / 2 < padX || elbowPos.x + elbowBox.w / 2 > wCanvas - padX;
+          dir = outOfX ? (dir === 'up' ? 'down' : 'up') : turnDir;
+          box = sizeFor(t, dir);
+          next = stepFrom({ x, y, ...prevBox }, box, dir);
+        } else {
+          dir = initialDir === 'up' ? 'down' : 'up';
+          box = sizeFor(t, dir);
+          next = stepFrom({ x, y, ...prevBox }, box, dir);
+        }
+      }
+
+      x = next.x;
+      y = next.y;
+      prevBox = box;
+      placements.push({ t, x, y, horiz: box.w > box.h, w: box.w, h: box.h });
+    }
+  }
+
+  const rightIndices = [];
+  for (let i = anchorIdx + 1; i < c.length; i++) rightIndices.push(i);
+  const leftIndices = [];
+  for (let i = anchorIdx - 1; i >= 0; i--) leftIndices.push(i);
+
+  walkBranch(rightIndices, cx0, cy0, anchorBox, 'up');
+  walkBranch(leftIndices, cx0, cy0, anchorBox, 'down');
+
+  for (const p of placements) drawTile(p.t, p.x, p.y, p.horiz);
 
   ctx.restore();
 }
@@ -544,8 +611,13 @@ function render() {
 $('create').onclick = () => create().catch(fail);
 $('join').onclick = () => join($('code').value).catch(fail);
 $('share').onclick = () => {
-  const link = APP_LINK ? `${APP_LINK}?startapp=${room}` : location.href.split('#')[0];
-  tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent('Juega dominó conmigo. Sala: ' + room)}`);
+  const base = APP_LINK.trim();
+  if (!base) return say('Pon el enlace de tu bot en APP_LINK');
+  const partnerSeat = me >= 0 ? (me + 2) % 4 : 2;
+  const link = `${base}${base.includes('?') ? '&' : '?'}startapp=${encodeURIComponent(`${room}-${partnerSeat}`)}`;
+  tg.openTelegramLink(
+    `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent('Únete como mi pareja en QvaDomino. Sala: ' + room)}`
+  );
 };
 $('exit').onclick = async () => {
   try { await rpc('leave_room', { p_code: room }); } catch (e) {}
