@@ -193,3 +193,12 @@ body{background:linear-gradient(180deg,#56604a 0,#2b261f 22%,#17130f 100%)}
 .reveal{inset:8% 8px auto;max-height:84%;overflow:auto}
 .reveal h3{text-align:center;color:var(--gold)}
 .reveal button{padding:10px;border:0;border-radius:10px;background:var(--gold);font-weight:800}
+
+.pick .loose{position:absolute}
+.count{position:fixed;z-index:31;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:10px;background:#55665f;border-radius:10px;overflow:auto}
+.count-tiles{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.count .tile{--u:28px}
+.count h3{text-align:center;font-size:1.3rem;color:#fff}
+.count button{align-self:center;padding:9px 22px;border:0;border-radius:10px;background:var(--gold);font-weight:800}
+.count.down .tile{background:#d8ccb0;transform:rotateY(180deg);transition:transform .5s}
+.count.down .half{visibility:hidden}

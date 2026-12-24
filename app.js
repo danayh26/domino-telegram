@@ -385,8 +385,8 @@ function startPick() {
   for (let i = 0; i < 28; i++) {
     const b = document.createElement('div');
     b.className = 'loose';
-    const end = [(i % 4 + .5) * r.width / 4 - 13, (Math.floor(i / 4) + .5) * r.height / 7 - 22];
-    b.style.transform = `translate(${end[0]}px,${end[1]}px)`;
+    const end = [(i % 4 + .2 + Math.random() * .6) * r.width / 4 - 13, (Math.floor(i / 4) + .3 + Math.random() * .4) * r.height / 7 - 22];
+    b.style.transform = `translate(${end[0]}px,${end[1]}px) rotate(${(Math.random() - .5) * 90}deg)`;
     box.append(b);
     b.animate?.([move(spot()), move(spot()), move(spot()), move(spot()), move(spot()), { transform: b.style.transform }], { duration: 2600, easing: 'ease-in-out' });
   }
@@ -403,26 +403,28 @@ function startPick() {
   document.body.append(box);
 }
 function countUp() {
-  const box = document.createElement('div'), total = document.createElement('h3'), us = me % 2;
-  box.className = 'reveal';
+  const r = $('board').getBoundingClientRect(), box = document.createElement('div');
+  box.className = 'count';
+  Object.assign(box.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+  const area = document.createElement('div'), total = document.createElement('h3'), ok = document.createElement('button');
+  area.className = 'count-tiles';
+  total.textContent = g.winner < 0 ? 'Empate: no suma' : '0';
+  // Solo salen a la mesa las fichas que suman
+  const out = g.rest.flatMap((list, i) => list && (g.winner < 0 || g.mode === 'todos' || i % 2 !== g.winner)
+    ? list.split(' ').map(t => ({ t, i })) : []);
+  const values = [];
   let sum = 0;
-  g.rest.forEach((list, i) => {
-    const tiles = list ? list.split(' ') : [], row = document.createElement('div'), name = document.createElement('b');
-    const counts = g.winner >= 0 && (g.mode === 'todos' || i % 2 !== g.winner);
-    name.textContent = `${seats[i]?.name || 'Jugador'}: ${tiles.map(t => +t[0] + +t[1]).join(' + ') || 0} = ${pts(tiles)}${counts ? '' : ' (no suma)'}`;
-    row.append(name, ...tiles.map(t => tileEl(t, false)));
-    row.style.visibility = 'hidden';
-    box.append(row);
-    setTimeout(() => {
-      row.style.visibility = 'visible';
-      if (counts) sum += pts(tiles);
-      total.textContent = g.winner < 0 ? 'Empate: no suma' : `${g.winner === us ? 'Ganamos' : 'Ganan ellos'}: +${sum}`;
-    }, 500 + i * 900);
-  });
-  const ok = document.createElement('button');
+  out.forEach(({ t, i }, n) => setTimeout(() => {
+    const el = tileEl(t, false);
+    area.append(el);
+    const from = seatEl(i)?.getBoundingClientRect(), to = el.getBoundingClientRect();
+    if (from) el.animate?.([{ transform: `translate(${from.left - to.left}px,${from.top - to.top}px)` }, { transform: 'none' }], { duration: 500, easing: 'ease-out' });
+    values.push(pts([t])); sum += pts([t]);
+    if (g.winner >= 0) total.textContent = `${values.join(' + ')} = ${sum}`;
+  }, 400 + n * 800));
   ok.textContent = 'Continuar';
   ok.onclick = () => { box.classList.add('down'); setTimeout(() => box.remove(), 700); };
-  box.append(total, ok);
+  box.append(area, total, ok);
   document.body.append(box);
 }
 
