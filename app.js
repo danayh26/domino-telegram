@@ -466,32 +466,33 @@ function drawChainCanvas(c) {
     return { w, h };
   };
 
-  // Serpiente horizontal: desde la salida corre a ambos lados y dobla en las orillas
-  const K = Math.min(1.3, wCanvas / 230), W = wCanvas / K, H = hCanvas / K;
+  // Fila a lo largo de la mesa: corre arriba y abajo desde la salida y dobla en los extremos
+  const K = Math.min(1.3, wCanvas / 200), W = wCanvas / K, H = hCanvas / K;
   ctx.scale(K, K);
-  const S = 17, L = 32, G = 2, pad = 6;
+  const S = 17, L = 32, G = 2, pad = 8;
   const found = c.findIndex(t => key(t) === key(g.first || '66'));
   const a = found < 0 ? Math.floor(c.length / 2) : found;
-  const first = c[a], cx = W / 2, cy = H / 2, aw = first[0] === first[1] ? S : L;
-  drawTile(first, cx, cy, aw === L);
-  const walk = (list, start, vy) => {
-    let dir = start, x = cx + start * aw / 2, y = cy;
+  const flip = t => t[1] + t[0];
+  const first = c[a], cx = W / 2, cy = H / 2, dblFirst = first[0] === first[1];
+  drawTile(flip(first), cx, cy, dblFirst);
+  const walk = (list, start, side) => {
+    let dir = start, x = cx, y = cy + start * (dblFirst ? S : L) / 2;
     for (const t of list) {
-      const dbl = t[0] === t[1], w = dbl ? S : L;
-      if (dir > 0 ? x + G + w > W - pad : x - G - w < pad) {
-        const tx = x - dir * S / 2, ty = y + vy * (S / 2 + G + L / 2);
-        drawTile(t, tx, ty, false);
-        y = ty + vy * (L - S) / 2;
-        x = tx - dir * S / 2;
+      const dbl = t[0] === t[1], h = dbl ? S : L;
+      if (dir > 0 ? y + G + h > H - pad : y - G - h < pad) {
+        const ty = y - dir * S / 2, tx = x + side * (S / 2 + G + L / 2);
+        drawTile(t, tx, ty, true);
+        x = tx + side * (L - S) / 2;
+        y = ty - dir * S / 2;
         dir = -dir;
       } else {
-        drawTile(dir === start ? t : t[1] + t[0], x + dir * (G + w / 2), y, !dbl);
-        x += dir * (G + w);
+        drawTile(dir === start ? flip(t) : t, x, y + dir * (G + h / 2), dbl);
+        y += dir * (G + h);
       }
     }
   };
-  walk(c.slice(a + 1), 1, 1);
-  walk(c.slice(0, a).reverse(), -1, -1);
+  walk(c.slice(a + 1), -1, 1);
+  walk(c.slice(0, a).reverse(), 1, -1);
 
   ctx.restore();
 }
