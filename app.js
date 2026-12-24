@@ -296,7 +296,7 @@ function play(t, side, who = me) {
   else if (e) c.push(a === e[1] ? a + b : b + a);
   else c.push(t);
   const rest = (hands[who] || []).filter(x => x !== t);
-  const n = { ...g, chain: c, counts: [...g.counts], must66: false, msg: '' };
+  const n = { ...g, first: g.chain?.length ? g.first : t, chain: c, counts: [...g.counts], must66: false, msg: '' };
   n.counts[who] = rest.length;
   if (!rest.length || blocked(c)) {
     Object.assign(n, { status: 'count', turnUid: '', out: rest.length ? -1 : who, last: who,
@@ -399,9 +399,8 @@ function drawChainCanvas(c) {
     canvas.id = 'chainCanvas';
     board.replaceChildren(canvas);
   }
-  const rect = board.getBoundingClientRect();
-  const wCanvas = Math.max(1, Math.floor(rect.width));
-  const hCanvas = Math.max(1, Math.floor(rect.height));
+  const wCanvas = Math.max(1, board.clientWidth);
+  const hCanvas = Math.max(1, board.clientHeight);
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   if (canvas.width !== wCanvas * dpr || canvas.height !== hCanvas * dpr) {
     canvas.width = wCanvas * dpr;
@@ -467,94 +466,32 @@ function drawChainCanvas(c) {
     return { w, h };
   };
 
-  const gap = 4;
-  const padX = 28;
-  const padY = 28;
-  const placements = [];
-
-  const anchorIdx = Math.max(0, c.findIndex(t => t === '66'));
-  const anchor = c[anchorIdx];
-  const anchorHoriz = anchor[0] === anchor[1];
-  const cx0 = wCanvas * 0.5;
-  const cy0 = hCanvas * 0.5;
-  const anchorBox = { w: anchorHoriz ? 32 : 17, h: anchorHoriz ? 17 : 32 };
-  placements.push({ t: anchor, x: cx0, y: cy0, horiz: anchorHoriz, w: anchorBox.w, h: anchorBox.h });
-
-  function walkBranch(indices, startX, startY, startBox, initialDir) {
-    let x = startX;
-    let y = startY;
-    let prevBox = startBox;
-    let dir = initialDir;
-    let turns = 0;
-
-    const sizeFor = (t, d) => {
-      const dbl = t[0] === t[1];
-      if (dbl) return d === 'up' || d === 'down' ? { w: 32, h: 17 } : { w: 17, h: 32 };
-      return d === 'left' || d === 'right' ? { w: 32, h: 17 } : { w: 17, h: 32 };
-    };
-
-    const stepFrom = (prev, box, d) => {
-      if (d === 'up') return { x: prev.x, y: prev.y - prev.h / 2 - box.h / 2 - gap };
-      if (d === 'down') return { x: prev.x, y: prev.y + prev.h / 2 + box.h / 2 + gap };
-      if (d === 'left') return { x: prev.x - prev.w / 2 - box.w / 2 - gap, y: prev.y };
-      return { x: prev.x + prev.w / 2 + box.w / 2 + gap, y: prev.y };
-    };
-
-    const orientTile = (t, d, fromLeft) => {
-      const [a, b] = t;
-      if (fromLeft) {
-        if (d === 'up' || d === 'left') return a + b;
-        return b + a;
+  // Serpiente horizontal: desde la salida corre a ambos lados y dobla en las orillas
+  const K = Math.min(1.3, wCanvas / 230), W = wCanvas / K, H = hCanvas / K;
+  ctx.scale(K, K);
+  const S = 17, L = 32, G = 2, pad = 6;
+  const found = c.findIndex(t => key(t) === key(g.first || '66'));
+  const a = found < 0 ? Math.floor(c.length / 2) : found;
+  const first = c[a], cx = W / 2, cy = H / 2, aw = first[0] === first[1] ? S : L;
+  drawTile(first, cx, cy, aw === L);
+  const walk = (list, start, vy) => {
+    let dir = start, x = cx + start * aw / 2, y = cy;
+    for (const t of list) {
+      const dbl = t[0] === t[1], w = dbl ? S : L;
+      if (dir > 0 ? x + G + w > W - pad : x - G - w < pad) {
+        const tx = x - dir * S / 2, ty = y + vy * (S / 2 + G + L / 2);
+        drawTile(t, tx, ty, false);
+        y = ty + vy * (L - S) / 2;
+        x = tx - dir * S / 2;
+        dir = -dir;
       } else {
-        if (d === 'down' || d === 'right') return a + b;
-        return b + a;
+        drawTile(dir === start ? t : t[1] + t[0], x + dir * (G + w / 2), y, !dbl);
+        x += dir * (G + w);
       }
-    };
-
-    for (const idx of indices) {
-      const t = c[idx];
-      let box = sizeFor(t, dir);
-      let next = stepFrom({ x, y, ...prevBox }, box, dir);
-
-      const hitTop = next.y - box.h / 2 < padY;
-      const hitBottom = next.y + box.h / 2 > hCanvas - padY;
-      const hitLeft = next.x - box.w / 2 < padX;
-      const hitRight = next.x + box.w / 2 > wCanvas - padX;
-
-      if (hitTop || hitBottom || hitLeft || hitRight) {
-        turns++;
-        if (dir === 'up' || dir === 'down') {
-          const turnDir = turns % 2 === 1 ? 'left' : 'right';
-          const elbowBox = sizeFor(t, turnDir);
-          const elbowPos = stepFrom({ x, y, ...prevBox }, elbowBox, turnDir);
-          const outOfX = elbowPos.x - elbowBox.w / 2 < padX || elbowPos.x + elbowBox.w / 2 > wCanvas - padX;
-          dir = outOfX ? (dir === 'up' ? 'down' : 'up') : turnDir;
-          box = sizeFor(t, dir);
-          next = stepFrom({ x, y, ...prevBox }, box, dir);
-        } else {
-          dir = initialDir === 'up' ? 'down' : 'up';
-          box = sizeFor(t, dir);
-          next = stepFrom({ x, y, ...prevBox }, box, dir);
-        }
-      }
-
-      const visualTile = orientTile(t, dir, initialDir === 'down');
-      x = next.x;
-      y = next.y;
-      prevBox = box;
-      placements.push({ t: visualTile, x, y, horiz: box.w > box.h, w: box.w, h: box.h });
     }
-  }
-
-  const rightIndices = [];
-  for (let i = anchorIdx + 1; i < c.length; i++) rightIndices.push(i);
-  const leftIndices = [];
-  for (let i = anchorIdx - 1; i >= 0; i--) leftIndices.push(i);
-
-  walkBranch(rightIndices, cx0, cy0, anchorBox, 'up');
-  walkBranch(leftIndices, cx0, cy0, anchorBox, 'down');
-
-  for (const p of placements) drawTile(p.t, p.x, p.y, p.horiz);
+  };
+  walk(c.slice(a + 1), 1, 1);
+  walk(c.slice(0, a).reverse(), -1, -1);
 
   ctx.restore();
 }
