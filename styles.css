@@ -72,7 +72,7 @@ main{
 .seat[data-frame="gold"]{border-color:#f2b84b;box-shadow:0 5px 0 #6c490c,0 0 14px #f2b84b44}
 .seat[data-frame="wood"]{border-color:#c68642}
 .seat[data-frame="neon"]{border-color:#38bdf8;box-shadow:0 5px 0 #0c4a6e,0 0 14px #38bdf866}
-.seat span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.seat>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .p0{grid-area:me}.p1{grid-area:right}.p2{grid-area:top}.p3{grid-area:left}
 .seat.turn{border-color:#39d98a;box-shadow:0 0 14px #39d98a99}
 .seat.off{opacity:.45}
@@ -151,16 +151,16 @@ body{background:linear-gradient(180deg,#56604a 0,#2b261f 22%,#17130f 100%)}
 #arena{gap:2px;padding:4px;background:#26302c;border-radius:20px;box-shadow:0 8px 0 #141a17,0 14px 24px #000a;grid-template:"d3 top d2" 56px "left board right" minmax(0,1fr) "d0 me d1" 46px/46px minmax(0,1fr) 46px}
 #board{background:repeating-linear-gradient(94deg,#ffffff08 0 3px,#0000 3px 11px),radial-gradient(circle at 50% 55%,#81908b,#4c5b56 75%);border:7px solid #b9c2bc;outline:0;border-radius:8px;box-shadow:inset 0 8px 20px #0007;transform:perspective(900px) rotateX(9deg)}
 .seat,.seat[data-frame]{background:none;border:0;box-shadow:none;padding:0;border-radius:8px;gap:3px;overflow:visible}
-.seat span{background:#f3efe2;color:#1b2220;border-radius:5px;padding:2px 8px;border-bottom:3px solid #1f5d8c}
-.seat[data-frame="gold"] span{border-color:#d89624}
-.seat[data-frame="wood"] span{border-color:#8a5a2b}
-.seat[data-frame="neon"] span{border-color:#22d3ee}
+.seat>span{background:#f3efe2;color:#1b2220;border-radius:5px;padding:2px 8px;border-bottom:3px solid #1f5d8c}
+.seat[data-frame="gold"]>span{border-color:#d89624}
+.seat[data-frame="wood"]>span{border-color:#8a5a2b}
+.seat[data-frame="neon"]>span{border-color:#22d3ee}
 .seat.turn{box-shadow:none}
-.seat.turn span{background:#f2b84b;box-shadow:0 0 12px #f2b84b}
+.seat.turn>span{background:#f2b84b;box-shadow:0 0 12px #f2b84b}
 .p1,.p3{flex-direction:row-reverse}
 .p1{flex-direction:row}
-.p1 span,.p3 span{writing-mode:vertical-rl;padding:8px 2px;max-height:170px}
-.p3 span{transform:rotate(180deg)}
+.p1>span,.p3>span{writing-mode:vertical-rl;padding:8px 2px;max-height:170px}
+.p3>span{transform:rotate(180deg)}
 .backs{flex-wrap:nowrap}
 .backs b{width:17px;height:27px;box-shadow:0 5px 0 #9d9278}
 .p1 .backs,.p3 .backs{flex-direction:column;gap:3px}
@@ -202,3 +202,14 @@ body{background:linear-gradient(180deg,#56604a 0,#2b261f 22%,#17130f 100%)}
 .count button{align-self:center;padding:9px 22px;border:0;border-radius:10px;background:var(--gold);font-weight:800}
 .count.down .tile{background:#d8ccb0;transform:rotateY(180deg);transition:transform .5s}
 .count.down .half{visibility:hidden}
+
+.pick .loose,.pick .gone{position:absolute;left:0;top:0;margin:0;width:24px;height:42px;border-radius:4px;background:linear-gradient(135deg,#fffdf4,#e6dcc2);border:1px solid #a99c7c;box-shadow:0 3px 0 #b4a57f,0 5px 6px #0007;pointer-events:auto}
+.backs.open .tile{--u:17px;box-shadow:0 2px 0 var(--ivory-side)}
+.backs.open .half{padding:4%}
+.backs.flip .tile{animation:flip .6s ease both}
+@keyframes flip{from{transform:rotateY(180deg);filter:brightness(.7)}}
+.backs:empty{display:none}
+#arena{grid-template:"d3 top d2" 64px "left board right" minmax(0,1fr) "d0 me d1" 46px/52px minmax(0,1fr) 52px}
+.seat{gap:1px}
+.backs.open{padding:2px 2px 4px;gap:2px}
+.backs.open .tile{--u:13px}

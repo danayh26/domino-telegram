@@ -364,68 +364,80 @@ function animate(c) {
 }
 
 // ----- Revolver, escoger y conteo final -----
-let shuffled = '', counted = '', picking = false, picked = 0;
+let shuffled = '', counted = '', picking = false, picked = 0, took = [], others;
 function showEffects(c) {
   if (picking && g.status !== 'play') endPick();
   if (g.status === 'play' && !c.length && hand.length === 7 && shuffled !== hand.join()) {
     shuffled = hand.join(); startPick();
   }
-  if (['end', 'match'].includes(g.status) && g.rest && counted !== g.rest.join('|')) {
-    counted = g.rest.join('|'); countUp();
-  }
 }
-function endPick() { picking = false; document.querySelector('.pick')?.remove(); }
+function endPick() { picking = false; clearInterval(others); document.querySelector('.pick')?.remove(); }
 function startPick() {
-  endPick(); picking = true; picked = 0;
+  endPick(); picking = true; picked = 0; took = [0, 0, 0, 0];
   const r = $('board').getBoundingClientRect(), box = document.createElement('div');
   box.className = 'pick';
   Object.assign(box.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
-  const spot = () => [Math.random() * (r.width - 30), Math.random() * (r.height - 48)];
-  const move = ([x, y]) => ({ transform: `translate(${x}px,${y}px) rotate(${Math.random() * 360}deg)` });
-  for (let i = 0; i < 28; i++) {
-    const b = document.createElement('div');
-    b.className = 'loose';
-    const end = [(i % 4 + .2 + Math.random() * .6) * r.width / 4 - 13, (Math.floor(i / 4) + .3 + Math.random() * .4) * r.height / 7 - 22];
-    b.style.transform = `translate(${end[0]}px,${end[1]}px) rotate(${(Math.random() - .5) * 90}deg)`;
-    box.append(b);
-    b.animate?.([move(spot()), move(spot()), move(spot()), move(spot()), move(spot()), { transform: b.style.transform }], { duration: 2600, easing: 'ease-in-out' });
-  }
-  const ready = Date.now() + 2600;
+  const W = r.width - 24, H = r.height - 42;
+  const tiles = Array.from({ length: 28 }, (_, i) => {
+    const el = document.createElement('div');
+    el.className = 'loose'; box.append(el);
+    return { el, x: (i % 4) * W / 3, y: Math.floor(i / 4) * H / 6, a: 0, vx: 0, vy: 0, va: 0 };
+  });
+  document.body.append(box);
+  // Revolver: dos manos dan vueltas y empujan las fichas, que chocan entre sí
+  const start = performance.now();
+  let stirred = false;
+  const frame = now => {
+    const t = (now - start) / 1000;
+    if (!box.isConnected) return;
+    const palms = t < 2.6 ? [0, Math.PI].map(p => [W / 2 + Math.cos(t * 5 + p) * W * .28, H / 2 + Math.sin(t * 5 + p) * H * .28, p]) : [];
+    for (const q of tiles) {
+      for (const [px, py] of palms) {
+        const dx = q.x - px, dy = q.y - py, d = Math.hypot(dx, dy) || 1;
+        if (d < 80) { const f = (80 - d) / 80; q.vx += (dx / d * .5 - dy / d * 2) * f; q.vy += (dy / d * .5 + dx / d * 2) * f; q.va += (Math.random() - .5) * 9 * f; }
+      }
+      for (const o of tiles) {
+        const dx = q.x - o.x, dy = q.y - o.y, d = Math.hypot(dx, dy);
+        const gap = t < 2.6 ? 32 : 48;
+        if (o !== q && d < gap) { const f = (gap - d) / gap * (t < 2.6 ? .7 : 1.1); q.vx += dx / (d || 1) * f; q.vy += dy / (d || 1) * f; }
+      }
+      // La mano las recoge hacia el centro para que no se peguen a la orilla
+      if (t < 2.6) { q.vx += (W / 2 - q.x) * .007; q.vy += (H / 2 - q.y) * .005; }
+      q.vx *= .86; q.vy *= .86; q.va *= .86;
+      q.x = Math.min(W - 9, Math.max(9, q.x + q.vx)); q.y = Math.min(H - 6, Math.max(6, q.y + q.vy)); q.a += q.va;
+      q.el.style.transform = `translate(${q.x}px,${q.y}px) rotate(${q.a}deg)`;
+    }
+    if (t < 3.8) return requestAnimationFrame(frame);
+    stirred = true; deal4();
+  };
+  requestAnimationFrame(frame);
+  setTimeout(render); // soportes vacíos mientras se escoge
+  const fly = (el, to) => {
+    const a = el.getBoundingClientRect(), b = to.getBoundingClientRect();
+    el.classList.remove('loose'); el.classList.add('gone');
+    el.animate?.([{ transform: el.style.transform }, { transform: `translate(${b.x + b.width / 2 - a.x + new DOMMatrix(el.style.transform).e}px,${b.y + b.height / 2 - a.y + new DOMMatrix(el.style.transform).f}px)` }], { duration: 350 }).finished.then(() => el.remove());
+  };
+  // Los demás cogen al mismo tiempo que tú
+  const deal4 = () => {
+    others = setInterval(() => {
+      for (const k of [1, 2, 3]) {
+        const i = (me + k) % 4, free = box.querySelectorAll('.loose');
+        if (took[i] < 7 && free.length > 7 - picked) { took[i]++; fly(free[Math.floor(Math.random() * free.length)], seatEl(i)); render(); }
+      }
+      if (picked === 7 && [1, 2, 3].every(k => took[(me + k) % 4] === 7)) { endPick(); render(); botTurn(); }
+    }, 650);
+  };
   const take = e => {
     const el = document.elementFromPoint(e.clientX, e.clientY);
-    if (Date.now() < ready || picked >= 7 || !el?.classList.contains('loose') || el.parentNode !== box) return;
-    el.remove(); picked++;
-    navigator.vibrate?.(15);
-    render();
-    if (picked === 7) setTimeout(() => { endPick(); render(); botTurn(); }, 400);
+    if (!stirred || picked >= 7 || !el?.classList.contains('loose') || el.parentNode !== box) return;
+    picked++; navigator.vibrate?.(15); fly(el, $('hand')); render();
   };
   box.onpointerdown = box.onpointermove = take;
-  document.body.append(box);
 }
-function countUp() {
-  const r = $('board').getBoundingClientRect(), box = document.createElement('div');
-  box.className = 'count';
-  Object.assign(box.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
-  const area = document.createElement('div'), total = document.createElement('h3'), ok = document.createElement('button');
-  area.className = 'count-tiles';
-  total.textContent = g.winner < 0 ? 'Empate: no suma' : '0';
-  // Solo salen a la mesa las fichas que suman
-  const out = g.rest.flatMap((list, i) => list && (g.winner < 0 || g.mode === 'todos' || i % 2 !== g.winner)
-    ? list.split(' ').map(t => ({ t, i })) : []);
-  const values = [];
-  let sum = 0;
-  out.forEach(({ t, i }, n) => setTimeout(() => {
-    const el = tileEl(t, false);
-    area.append(el);
-    const from = seatEl(i)?.getBoundingClientRect(), to = el.getBoundingClientRect();
-    if (from) el.animate?.([{ transform: `translate(${from.left - to.left}px,${from.top - to.top}px)` }, { transform: 'none' }], { duration: 500, easing: 'ease-out' });
-    values.push(pts([t])); sum += pts([t]);
-    if (g.winner >= 0) total.textContent = `${values.join(' + ')} = ${sum}`;
-  }, 400 + n * 800));
-  ok.textContent = 'Continuar';
-  ok.onclick = () => { box.classList.add('down'); setTimeout(() => box.remove(), 700); };
-  box.append(area, total, ok);
-  document.body.append(box);
+// Cuenta escrita de las fichas viradas que suman
+function tally() {
+  const v = g.rest.flatMap((list, i) => list && (g.mode === 'todos' || i % 2 !== g.winner) ? list.split(' ').map(t => pts([t])) : []);
+  return g.winner < 0 ? '' : ` ${v.join(' + ') || 0} = ${v.reduce((a, b) => a + b, 0)}`;
 }
 
 // ----- Pantalla -----
@@ -502,14 +514,14 @@ function drawChainCanvas(c) {
     const w = horiz ? 32 : 17;
     const h = horiz ? 17 : 32;
 
-    ctx.fillStyle = 'rgba(0,0,0,.35)';
+    ctx.fillStyle = 'rgba(0,0,0,.22)';
     ctx.beginPath();
-    ctx.roundRect(x - w / 2 + 2, y - h / 2 + 3, w, h, 3.5);
+    ctx.roundRect(x - w / 2 + .8, y - h / 2 + 1.2, w, h, 3.5);
     ctx.fill();
 
     ctx.fillStyle = '#f5f0e2';
-    ctx.strokeStyle = '#1b2220';
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = '#3c4441';
+    ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.roundRect(x - w / 2, y - h / 2, w, h, 3.5);
     ctx.fill();
@@ -535,7 +547,7 @@ function drawChainCanvas(c) {
   // Fila a lo largo de la mesa: corre arriba y abajo desde la salida y dobla en los extremos
   const K = Math.min(1.3, wCanvas / 200), W = wCanvas / K, H = hCanvas / K;
   ctx.scale(K, K);
-  const S = 17, L = 32, G = 1, pad = 8;
+  const S = 17, L = 32, G = 0, pad = 8;
   const found = c.findIndex(t => key(t) === key(g.first || '66'));
   const a = found < 0 ? Math.floor(c.length / 2) : found;
   const flip = t => t[1] + t[0];
@@ -543,9 +555,11 @@ function drawChainCanvas(c) {
   drawTile(flip(first), cx, cy, dblFirst);
   const walk = (list, start, side) => {
     let dir = start, x = cx, y = cy + start * (dblFirst ? S : L) / 2, half = (dblFirst ? L : S) / 2;
-    for (const t of list) {
+    for (const [n, t] of list.entries()) {
       const dbl = t[0] === t[1], h = dbl ? S : L;
-      if (dir > 0 ? y + G + h > H - pad : y - G - h < pad) {
+      const room = dir > 0 ? H - pad - y : y - pad, next = list[n + 1];
+      const early = room < 2 * L + S && !dbl && !(next && next[0] === next[1]);
+      if (h > room || early) {
         const ty = y - dir * S / 2, tx = x + side * (half + G + L / 2);
         drawTile(t, tx, ty, true);
         x = tx + side * (L - S) / 2;
@@ -584,12 +598,18 @@ function render() {
     if (k && g.counts) {
       const backs = document.createElement('div');
       backs.className = 'backs';
-      backs.innerHTML = '<b></b>'.repeat(g.counts[i]);
+      const open = ['end', 'match'].includes(g.status) && g.rest;
+      if (open) {
+        backs.classList.add('open');
+        if (counted !== g.rest.join('|')) backs.classList.add('flip');
+        backs.append(...(g.rest[i] ? g.rest[i].split(' ') : []).map(t => tileEl(t, k !== 2)));
+      } else backs.innerHTML = '<b></b>'.repeat(picking ? took[i] : g.counts[i]);
       d.append(backs);
     }
     return d;
   }));
 
+  if (g.rest && ['end', 'match'].includes(g.status)) counted = g.rest.join('|');
   paintHud();
 
   const c = g.chain || [];
@@ -597,6 +617,7 @@ function render() {
   $('msg').textContent = status(us);
   animate(c);
   showEffects(c);
+  if (g.rest && ['end', 'match'].includes(g.status)) $('msg').textContent += ' Cuenta:' + tally();
   if (picking) $('msg').textContent = `Pasa el dedo y coge tus fichas (${picked}/7)`;
 
   if (['end', 'match'].includes(g.status) && !countedHand) {
