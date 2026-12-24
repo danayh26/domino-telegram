@@ -418,7 +418,7 @@ function drawChainCanvas(c) {
 
   if (!c.length) { ctx.restore(); return; }
 
-  const drawPips = (val, cx, cy) => {
+  const drawPips = (val, cx, cy, turned) => {
     const coords = {
       0: [], 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]],
       4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]],
@@ -427,7 +427,8 @@ function drawChainCanvas(c) {
     ctx.fillStyle = '#1b2220';
     coords.forEach(([ox, oy]) => {
       ctx.beginPath();
-      ctx.arc(cx + ox * 3.5, cy + oy * 4.2, 1.45, 0, Math.PI * 2);
+      const [px, py] = turned ? [oy, -ox] : [ox, oy];
+      ctx.arc(cx + px * 4, cy + py * 4, 1.45, 0, Math.PI * 2);
       ctx.fill();
     });
   };
@@ -454,8 +455,8 @@ function drawChainCanvas(c) {
       ctx.moveTo(x, y - h / 2 + 2);
       ctx.lineTo(x, y + h / 2 - 2);
       ctx.stroke();
-      drawPips(t[0], x - w * 0.25, y);
-      drawPips(t[1], x + w * 0.25, y);
+      drawPips(t[0], x - w * 0.25, y, true);
+      drawPips(t[1], x + w * 0.25, y, true);
     } else {
       ctx.moveTo(x - w / 2 + 2, y);
       ctx.lineTo(x + w / 2 - 2, y);
@@ -476,18 +477,20 @@ function drawChainCanvas(c) {
   const first = c[a], cx = W / 2, cy = H / 2, dblFirst = first[0] === first[1];
   drawTile(flip(first), cx, cy, dblFirst);
   const walk = (list, start, side) => {
-    let dir = start, x = cx, y = cy + start * (dblFirst ? S : L) / 2;
+    let dir = start, x = cx, y = cy + start * (dblFirst ? S : L) / 2, half = (dblFirst ? L : S) / 2;
     for (const t of list) {
       const dbl = t[0] === t[1], h = dbl ? S : L;
       if (dir > 0 ? y + G + h > H - pad : y - G - h < pad) {
-        const ty = y - dir * S / 2, tx = x + side * (S / 2 + G + L / 2);
+        const ty = y - dir * S / 2, tx = x + side * (half + G + L / 2);
         drawTile(t, tx, ty, true);
         x = tx + side * (L - S) / 2;
         y = ty - dir * S / 2;
         dir = -dir;
+        half = S / 2;
       } else {
         drawTile(dir === start ? flip(t) : t, x, y + dir * (G + h / 2), dbl);
         y += dir * (G + h);
+        half = (dbl ? L : S) / 2;
       }
     }
   };
