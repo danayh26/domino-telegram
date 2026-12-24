@@ -336,34 +336,13 @@ async function settle() {
 }
 
 // ----- Animaciones -----
-let before = null, flying = '';
+let before = null;
 const seatEl = i => document.querySelector(`[data-seat="${i}"]`);
 function animate(c) {
-  const tiles = [...$('board').querySelectorAll('.tile')];
-  if (before && g.counts && c.length === before.chain.length + 1) {
-    const at = c.findIndex(t => !before.chain.includes(key(t)));
-    const who = [0, 1, 2, 3].find(i => g.counts[i] < before.counts[i]);
-    if (at >= 0 && who !== undefined && tiles[at]) fly(tiles[at], key(c[at]), who === me ? $('hand') : seatEl(who));
-  } else if (before && before.turn !== g.turn && g.msg?.endsWith('pasó')) {
+  if (before && before.turn !== g.turn && g.msg?.endsWith('pasó')) {
     seatEl(before.turn)?.classList.add('passed');
   }
-  const i = c.findIndex(t => key(t) === flying);
-  if (i >= 0 && tiles[i]) tiles[i].style.visibility = 'hidden';
   before = { chain: c.map(key), counts: g.counts || [], turn: g.turn };
-}
-function fly(tile, id, from) {
-  if (!tile.animate || !from) return;
-  tile.scrollIntoView({ block: 'nearest' });
-  const a = from.getBoundingClientRect(), b = tile.getBoundingClientRect(), ghost = tile.cloneNode(true);
-  Object.assign(ghost.style, { position: 'fixed', left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', height: b.height + 'px', margin: 0, zIndex: 9 });
-  document.body.append(ghost);
-  flying = id;
-  const dx = a.left + a.width / 2 - b.left - b.width / 2, dy = a.top + a.height / 2 - b.top - b.height / 2;
-  ghost.animate([{ transform: `translate(${dx}px,${dy}px) scale(1.8) rotate(25deg)` }, { transform: 'none' }],
-    { duration: 500, easing: 'cubic-bezier(.2,.7,.3,1)' }).onfinish = () => {
-      ghost.remove(); flying = '';
-      for (const el of $('board').querySelectorAll('.tile')) el.style.visibility = '';
-    };
 }
 
 // ----- Pantalla -----
@@ -394,6 +373,105 @@ function status(us) {
   return text;
 }
 
+function drawChainCanvas(c) {
+  const board = $('board');
+  let canvas = $('chainCanvas');
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    canvas.id = 'chainCanvas';
+    board.replaceChildren(canvas);
+  }
+  const rect = board.getBoundingClientRect();
+  const wCanvas = Math.max(1, Math.floor(rect.width));
+  const hCanvas = Math.max(1, Math.floor(rect.height));
+  if (canvas.width !== wCanvas || canvas.height !== hCanvas) {
+    canvas.width = wCanvas;
+    canvas.height = hCanvas;
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, wCanvas, hCanvas);
+
+  ctx.save();
+  if ($('arena')?.classList.contains('rotated')) {
+    ctx.translate(wCanvas, hCanvas);
+    ctx.rotate(Math.PI);
+  }
+
+  const step = 26;
+  let x = wCanvas * 0.5;
+  let y = hCanvas - 32;
+  let dir = -1;
+  let laneShift = 0;
+
+  const drawPips = (val, cx, cy) => {
+    const coords = {
+      0: [], 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]],
+      4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]],
+      6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]]
+    }[+val] || [];
+    ctx.fillStyle = '#1b2220';
+    coords.forEach(([ox, oy]) => {
+      ctx.beginPath();
+      ctx.arc(cx + ox * 4.2, cy + oy * 5.2, 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  };
+
+  c.forEach((t, idx) => {
+    const isDouble = t[0] === t[1];
+    const w = isDouble ? 34 : 19;
+    const h = isDouble ? 19 : 36;
+
+    if (idx > 0) {
+      y += dir * (h * 0.5 + step * 0.55);
+      if (y < 26 && dir === -1) {
+        dir = 1;
+        laneShift += 52;
+        x = wCanvas * 0.5 + (laneShift % 2 === 0 ? -laneShift : laneShift) * 0.5;
+        y = 32;
+      } else if (y > hCanvas - 32 && dir === 1) {
+        dir = -1;
+        laneShift += 52;
+        x = wCanvas * 0.5 + (laneShift % 2 === 0 ? -laneShift : laneShift) * 0.5;
+        y = hCanvas - 32;
+      }
+    }
+
+    ctx.fillStyle = 'rgba(0,0,0,.35)';
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2 + 2, y - h / 2 + 4, w, h, 4);
+    ctx.fill();
+
+    ctx.fillStyle = '#f5f0e2';
+    ctx.strokeStyle = '#1b2220';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - h / 2, w, h, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    if (isDouble) {
+      ctx.moveTo(x, y - h / 2 + 2);
+      ctx.lineTo(x, y + h / 2 - 2);
+    } else {
+      ctx.moveTo(x - w / 2 + 2, y);
+      ctx.lineTo(x + w / 2 - 2, y);
+    }
+    ctx.stroke();
+
+    if (isDouble) {
+      drawPips(t[0], x - w * 0.25, y);
+      drawPips(t[1], x + w * 0.25, y);
+    } else {
+      drawPips(t[0], x, y - h * 0.25);
+      drawPips(t[1], x, y + h * 0.25);
+    }
+  });
+
+  ctx.restore();
+}
+
 function render() {
   if (!g || me < 0) return;
   const us = me % 2, playing = g.status === 'play', mine = playing && g.turn === me && !busy;
@@ -422,15 +500,7 @@ function render() {
   paintHud();
 
   const c = g.chain || [];
-  const perRow = 4;
-  const rows = [];
-  for (let i = 0; i < c.length; i += perRow) {
-    const row = document.createElement('div');
-    row.className = 'chain-row' + ((i / perRow) % 2 === 1 ? ' rev' : '');
-    row.append(...c.slice(i, i + perRow).map(t => tileEl(t, t[0] !== t[1])));
-    rows.push(row);
-  }
-  $('board').replaceChildren(...rows);
+  drawChainCanvas(c);
   $('msg').textContent = status(us);
   animate(c);
 
@@ -510,7 +580,10 @@ $('buyEffect')?.addEventListener('click', () => {
   if (pref.coins < 500) return say('Te faltan monedas para Remate Cadena');
   pref.coins -= 500; pref.effectUnlocked = true; savePref();
 });
-$('rotateTable')?.addEventListener('click', () => $('arena').classList.toggle('rotated'));
+$('rotateTable')?.addEventListener('click', () => {
+  $('arena').classList.toggle('rotated');
+  drawChainCanvas(g?.chain || []);
+});
 $('soundToggle')?.addEventListener('click', () => { pref.mute = !pref.mute; savePref(); syncMusic(); });
 $('chatToggle')?.addEventListener('click', () => { $('chatDrawer').hidden = !$('chatDrawer').hidden; });
 $('chatClose')?.addEventListener('click', () => { $('chatDrawer').hidden = true; });
