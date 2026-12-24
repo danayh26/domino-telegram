@@ -60,7 +60,7 @@ const rpc = async (fn, args) => { await session(); return api('/rest/v1/rpc/' + 
 
 async function sync() {
   const d = await rpc('get_room', { p_code: room });
-  if (d.version < version) return;
+  if (busy || d.version < version) return;
   const sig = JSON.stringify([d.version, d.seats]);
   if (sig !== seen) {
     if (d.version !== version) sel = null;
@@ -74,7 +74,7 @@ async function sync() {
 async function poll() {
   try { if (!document.hidden) await sync(); }
   catch (e) { say('Sin conexión, reintentando…'); seen = ''; }
-  setTimeout(poll, 2000);
+  setTimeout(poll, 1200);
 }
 
 // ----- Inicio -----
@@ -125,11 +125,18 @@ function deal() {
 // ----- Jugadas -----
 async function send(game, newHands = {}) {
   if (busy) return;
-  busy = true; render();
-  try { await rpc('save_room', { p_code: room, p_version: version, p_game: game, p_hands: newHands }); }
-  catch (e) { fail(e); }
+  busy = true;
+  const at = version;
+  // Se pinta ya; el servidor confirma después
+  g = game; hands = { ...hands, ...newHands }; hand = hands[me] || [];
+  render();
+  try {
+    await rpc('save_room', { p_code: room, p_version: at, p_game: game, p_hands: newHands });
+    version = at + 1;
+  } catch (e) { fail(e); version = -1; }
   busy = false; seen = '';
-  await sync().catch(fail);
+  if (g.status === 'count' || version < 0) await sync().catch(fail);
+  else { render(); botTurn(); }
 }
 const advance = (n, from) => { n.turn = (from + 1) % 4; n.turnUid = seats[n.turn].uid; };
 
@@ -170,7 +177,7 @@ function botTurn() {
     const best = (hands[who] || []).filter(playable).sort((a, b) => value(b) - value(a))[0];
     if (best) play(best, sides(best, c).R ? 'R' : 'L', who);
     else pass(who);
-  }, 1200);
+  }, 800);
 }
 
 // ----- Conteo (solo anfitrión) -----
@@ -196,6 +203,37 @@ async function settle() {
       status: w >= 0 && scores[w] >= g.target ? 'match' : 'end' } });
   } catch (e) { fail(e); }
   settling = false;
+}
+
+// ----- Animaciones -----
+let before = null, flying = '';
+const seatEl = i => document.querySelector(`[data-seat="${i}"]`);
+function animate(c) {
+  const tiles = [...$('board').children];
+  if (before && g.counts && c.length === before.chain.length + 1) {
+    const at = c.findIndex(t => !before.chain.includes(key(t)));
+    const who = [0, 1, 2, 3].find(i => g.counts[i] < before.counts[i]);
+    if (at >= 0 && who !== undefined) fly(tiles[at], key(c[at]), who === me ? $('hand') : seatEl(who));
+  } else if (before && before.turn !== g.turn && g.msg?.endsWith('pasó')) {
+    seatEl(before.turn)?.classList.add('passed');
+  }
+  const i = c.findIndex(t => key(t) === flying);
+  if (i >= 0) tiles[i].style.visibility = 'hidden';
+  before = { chain: c.map(key), counts: g.counts || [], turn: g.turn };
+}
+function fly(tile, id, from) {
+  if (!tile.animate || !from) return;
+  tile.scrollIntoView({ block: 'nearest' });
+  const a = from.getBoundingClientRect(), b = tile.getBoundingClientRect(), ghost = tile.cloneNode(true);
+  Object.assign(ghost.style, { position: 'fixed', left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', height: b.height + 'px', margin: 0, zIndex: 9 });
+  document.body.append(ghost);
+  flying = id;
+  const dx = a.left + a.width / 2 - b.left - b.width / 2, dy = a.top + a.height / 2 - b.top - b.height / 2;
+  ghost.animate([{ transform: `translate(${dx}px,${dy}px) scale(1.8) rotate(25deg)` }, { transform: 'none' }],
+    { duration: 500, easing: 'cubic-bezier(.2,.7,.3,1)' }).onfinish = () => {
+      ghost.remove(); flying = '';
+      for (const el of $('board').children) el.style.visibility = '';
+    };
 }
 
 // ----- Pantalla -----
@@ -233,15 +271,24 @@ function render() {
 
   $('players').replaceChildren(...[0, 1, 2, 3].map(k => {
     const i = (me + k) % 4, s = seats[i], d = document.createElement('div');
-    d.textContent = `${['Tú', 'Rival', 'Pareja', 'Rival'][k]}: ${s ? s.name : '…'}` +
-      (g.counts ? ` (${g.counts[i]})` : '') + (s && !s.on ? ' sin conexión' : '');
-    d.className = (playing && g.turn === i ? 'turn' : '') + (s && !s.on ? ' off' : '');
+    d.className = 'seat p' + k + (playing && g.turn === i ? ' turn' : '') + (s && !s.on ? ' off' : '');
+    d.dataset.seat = i;
+    const name = document.createElement('span');
+    name.textContent = (s ? s.name : '…') + (k === 2 ? ' (pareja)' : '');
+    d.append(name);
+    if (k && g.counts) {
+      const backs = document.createElement('div');
+      backs.className = 'backs';
+      backs.innerHTML = '<b></b>'.repeat(g.counts[i]);
+      d.append(backs);
+    }
     return d;
   }));
 
   const c = g.chain || [];
   $('board').replaceChildren(...c.map(t => tileEl(t, t[0] !== t[1])));
   $('msg').textContent = status(us);
+  animate(c);
 
   $('hand').replaceChildren(...hand.map(t => {
     const el = tileEl(t, false, 'button');
