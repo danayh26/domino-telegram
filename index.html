@@ -36,6 +36,6 @@ function aviso(t){document.getElementById("hello").textContent=t}
 window.onerror=function(m,f,l){aviso("Error: "+m+" (línea "+l+")")};
 setTimeout(function(){var h=document.getElementById("hello");if(h.textContent==="Conectando…")aviso("Sigue sin conectar. Envíame una captura.")},30000);
 </script>
-<script src="app.js?v=2" onerror="aviso('No se pudo cargar app.js')"></script>
+<script src="app.js?v=4" onerror="aviso('No se pudo cargar app.js')"></script>
 </body>
 </html>
