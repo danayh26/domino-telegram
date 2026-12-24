@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>QvaDomino</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<link rel="stylesheet" href="styles.css?v=2">
+<link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
 <main id="lobby">
@@ -24,8 +24,10 @@
     <button id="share">Invitar</button>
     <button id="exit">Salir</button>
   </header>
-  <div id="players"></div>
-  <div id="board"></div>
+  <div id="arena">
+    <div id="players"></div>
+    <div id="board"></div>
+  </div>
   <p id="msg"></p>
   <div id="actions"></div>
   <div id="hand"></div>
@@ -36,6 +38,6 @@ function aviso(t){document.getElementById("hello").textContent=t}
 window.onerror=function(m,f,l){aviso("Error: "+m+" (línea "+l+")")};
 setTimeout(function(){var h=document.getElementById("hello");if(h.textContent==="Conectando…")aviso("Sigue sin conectar. Envíame una captura.")},30000);
 </script>
-<script src="app.js?v=4" onerror="aviso('No se pudo cargar app.js')"></script>
+<script src="app.js?v=5" onerror="aviso('No se pudo cargar app.js')"></script>
 </body>
 </html>
