@@ -8,6 +8,14 @@ const CAPICUA_BONUS = 0;
 const tg = window.Telegram.WebApp;
 tg.ready(); tg.expand();
 try { tg.setHeaderColor('#082f25'); tg.disableVerticalSwipes(); } catch (e) {}
+try {
+  tg.onEvent('viewportChanged', () => {
+    if (g?.chain) drawChainCanvas(g.chain);
+  });
+} catch (e) {}
+window.addEventListener('resize', () => {
+  if (g?.chain) drawChainCanvas(g.chain);
+});
 
 const $ = id => document.getElementById(id);
 const user = tg.initDataUnsafe?.user;
@@ -492,6 +500,17 @@ function drawChainCanvas(c) {
       return { x: prev.x + prev.w / 2 + box.w / 2 + gap, y: prev.y };
     };
 
+    const orientTile = (t, d, fromLeft) => {
+      const [a, b] = t;
+      if (fromLeft) {
+        if (d === 'up' || d === 'left') return a + b;
+        return b + a;
+      } else {
+        if (d === 'down' || d === 'right') return a + b;
+        return b + a;
+      }
+    };
+
     for (const idx of indices) {
       const t = c[idx];
       let box = sizeFor(t, dir);
@@ -519,10 +538,11 @@ function drawChainCanvas(c) {
         }
       }
 
+      const visualTile = orientTile(t, dir, initialDir === 'down');
       x = next.x;
       y = next.y;
       prevBox = box;
-      placements.push({ t, x, y, horiz: box.w > box.h, w: box.w, h: box.h });
+      placements.push({ t: visualTile, x, y, horiz: box.w > box.h, w: box.w, h: box.h });
     }
   }
 
