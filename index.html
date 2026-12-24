@@ -5,39 +5,156 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>QvaDomino</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<link rel="stylesheet" href="styles.css?v=5">
+<link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
-<main id="lobby">
-  <h1>QvaDomino</h1>
-  <p id="hello">Conectando…</p>
-  <label>Meta <select id="target"><option>100</option><option selected>200</option></select></label>
-  <label>Puntos <select id="mode"><option value="rivales">De los contrarios</option><option value="todos">Todos los de la mesa</option></select></label>
-  <button id="create" disabled>Crear sala</button>
-  <input id="code" maxlength="5" placeholder="Código" autocomplete="off">
-  <button id="join" disabled>Entrar a la sala</button>
+<main id="lobby" class="lobby-shell">
+  <header class="top-hud">
+    <div class="wallets">
+      <span class="pill" id="gemsPill">💎 0</span>
+      <span class="pill" id="coinsPill">🪙 0</span>
+    </div>
+    <button type="button" class="profile-chip" id="openProfile">
+      <span class="dot"></span>
+      <span id="profileName">Jugador</span>
+    </button>
+  </header>
+
+  <section class="hero-card">
+    <div class="brand-row">
+      <h1>QvaDomino</h1>
+      <span class="badge" id="streakBadge">🔥 Racha 1</span>
+    </div>
+    <p id="hello">Conectando…</p>
+    <div class="controls-grid">
+      <label>Meta
+        <select id="target"><option>100</option><option selected>200</option></select>
+      </label>
+      <label>Puntos
+        <select id="mode">
+          <option value="rivales">De los contrarios</option>
+          <option value="todos">Todos los de la mesa</option>
+        </select>
+      </label>
+    </div>
+    <button id="create" class="cta" disabled>Crear sala</button>
+    <div class="join-row">
+      <input id="code" maxlength="5" placeholder="CÓDIGO" autocomplete="off">
+      <button id="join" disabled>Entrar</button>
+    </div>
+  </section>
+
+  <section class="featured-card">
+    <div class="featured-head">
+      <span>Destacados</span>
+      <button type="button" class="mini-btn" id="dailyClaim">Recompensa diaria</button>
+    </div>
+    <div class="featured-body">
+      <div>
+        <strong>Remate Cadena</strong>
+        <p id="featuredStatus">Efecto visual al cerrar</p>
+      </div>
+      <button type="button" class="mini-btn" id="buyEffect">🪙 500</button>
+    </div>
+  </section>
+
+  <nav class="bottom-nav" aria-label="Secciones">
+    <button type="button" data-tab="lobby" class="active">Mesas</button>
+    <button type="button" data-tab="profile">Perfil</button>
+    <button type="button" data-tab="shop">Tienda</button>
+    <button type="button" data-tab="audio">Audio</button>
+  </nav>
 </main>
 
 <main id="table" hidden>
-  <header>
+  <header class="table-hud">
     <span id="score"></span>
-    <button id="share">Invitar</button>
-    <button id="exit">Salir</button>
+    <div class="hud-actions">
+      <button type="button" id="rotateTable" title="Girar mesa">↻</button>
+      <button type="button" id="soundToggle" title="Sonido">🔊</button>
+      <button type="button" id="chatToggle" title="Chat">💬</button>
+      <button id="share">Invitar</button>
+      <button id="exit" class="danger">Salir</button>
+    </div>
   </header>
+
+  <div class="turn-bar-wrap" aria-hidden="true">
+    <div id="turnBar" class="turn-bar"></div>
+  </div>
+
   <div id="arena">
     <div id="players"></div>
     <div id="board"></div>
+    <div class="drink-slot d0" id="drink0" title="Tu bebida"></div>
+    <div class="drink-slot d1" id="drink1"></div>
+    <div class="drink-slot d2" id="drink2"></div>
+    <div class="drink-slot d3" id="drink3"></div>
   </div>
+
   <p id="msg"></p>
   <div id="actions"></div>
   <div id="hand"></div>
+
+  <aside id="chatDrawer" class="chat-drawer" hidden>
+    <div class="chat-head">
+      <strong>Chat de mesa</strong>
+      <button type="button" id="chatClose">✕</button>
+    </div>
+    <div id="chatLog" class="chat-log"></div>
+    <div class="quick-chips">
+      <button type="button" data-say="¡Saludos!">¡Saludos!</button>
+      <button type="button" data-say="¡Buena jugada!">¡Buena jugada!</button>
+      <button type="button" data-say="¡Dale, que vamos!">¡Dale, que vamos!</button>
+    </div>
+    <form id="chatForm" class="chat-form">
+      <input id="chatInput" maxlength="120" placeholder="Escribe…">
+      <button type="submit">➤</button>
+    </form>
+  </aside>
 </main>
 
+<dialog id="profileModal" class="sheet">
+  <form method="dialog" class="sheet-card">
+    <h3>Perfil y mesa</h3>
+    <label>Apodo <input id="nickInput" maxlength="20"></label>
+    <label>Marco
+      <select id="frameSelect">
+        <option value="classic">Clásico</option>
+        <option value="gold">Dorado</option>
+        <option value="wood">Madera</option>
+        <option value="neon">Neón</option>
+      </select>
+    </label>
+    <label>Bebida
+      <select id="drinkSelect">
+        <option value="pru">Pru en pomo</option>
+        <option value="guarapo">Guarapo en vaso</option>
+        <option value="cerveza">Cerveza en lata</option>
+        <option value="pina">Piña colada</option>
+        <option value="cafe">Café</option>
+        <option value="biberon">Leche en biberón</option>
+      </select>
+    </label>
+    <label>Música
+      <select id="musicSelect">
+        <option value="off">Sin música</option>
+        <option value="lounge">Ambiente suave</option>
+        <option value="pulse">Ritmo de mesa</option>
+      </select>
+    </label>
+    <p class="stats-line" id="statsLine">Nivel 1 · Liga Bronce · 0 partidas</p>
+    <div class="sheet-actions">
+      <button type="button" id="saveProfile">Guardar</button>
+      <button value="cancel" class="ghost">Cerrar</button>
+    </div>
+  </form>
+</dialog>
+
 <script>
-function aviso(t){document.getElementById("hello").textContent=t}
+function aviso(t){var h=document.getElementById("hello");if(h)h.textContent=t}
 window.onerror=function(m,f,l){aviso("Error: "+m+" (línea "+l+")")};
-setTimeout(function(){var h=document.getElementById("hello");if(h.textContent==="Conectando…")aviso("Sigue sin conectar. Envíame una captura.")},30000);
+setTimeout(function(){var h=document.getElementById("hello");if(h&&h.textContent==="Conectando…")aviso("Sigue sin conectar. Envíame una captura.")},30000);
 </script>
-<script src="app.js?v=6" onerror="aviso('No se pudo cargar app.js')"></script>
+<script src="app.js?v=7" onerror="aviso('No se pudo cargar app.js')"></script>
 </body>
 </html>

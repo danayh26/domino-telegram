@@ -15,7 +15,17 @@ const myName = (user?.first_name || 'Jugador').slice(0, 20);
 const ALL = [];
 for (let a = 0; a <= 6; a++) for (let b = a; b <= 6; b++) ALL.push(`${a}${b}`);
 
+const DRINKS = {
+  pru: '🫙', guarapo: '🥃', cerveza: '🍺',
+  pina: '🍍', cafe: '☕', biberon: '🍼'
+};
+const pref = JSON.parse(localStorage.qv_pref || 'null') || {
+  nick: myName, frame: 'classic', drink: 'pru', music: 'off',
+  coins: 250, gems: 10, streak: 1, plays: 0, effectUnlocked: false, mute: false
+};
+
 let sess, uid, room, me = -1, host, seats = {}, g, hand = [], hands = {}, version = -1, seen = '', sel = null, busy = false, settling = false;
+let audioCtx, musicTimer, turnTimerId, turnLeft = 100, lastTurnKey = '', countedHand = false, toastedMatch = false;
 
 const key = t => [...t].sort().join('');
 const pts = h => h.reduce((s, t) => s + +t[0] + +t[1], 0);
@@ -30,8 +40,94 @@ function blocked(c) {
   const e = ends(c), used = new Set(c.map(key));
   return ALL.every(t => used.has(t) || (!t.includes(e[0]) && !t.includes(e[1])));
 }
-const say = text => { $('msg').textContent = text; $('hello').textContent = text; };
+const say = text => { if ($('msg')) $('msg').textContent = text; if ($('hello')) $('hello').textContent = text; };
 const fail = e => say('Error: ' + e.message);
+
+// ----- Perfil, recompensas y audio -----
+function savePref() { localStorage.qv_pref = JSON.stringify(pref); paintHud(); }
+function paintHud() {
+  if ($('coinsPill')) $('coinsPill').textContent = '🪙 ' + pref.coins;
+  if ($('gemsPill')) $('gemsPill').textContent = '💎 ' + pref.gems;
+  if ($('streakBadge')) $('streakBadge').textContent = '🔥 Racha ' + pref.streak;
+  if ($('profileName')) $('profileName').textContent = pref.nick || myName;
+  if ($('featuredStatus')) $('featuredStatus').textContent = pref.effectUnlocked ? 'Desbloqueado en inventario' : 'Efecto visual al cerrar';
+  if ($('buyEffect')) $('buyEffect').textContent = pref.effectUnlocked ? 'Listo' : '🪙 500';
+  if ($('soundToggle')) $('soundToggle').textContent = pref.mute ? '🔇' : '🔊';
+  const lvl = Math.floor(pref.plays / 5) + 1;
+  const league = lvl >= 10 ? 'Oro' : lvl >= 4 ? 'Plata' : 'Bronce';
+  if ($('statsLine')) $('statsLine').textContent = `Nivel ${lvl} · Liga ${league} · ${pref.plays} partidas`;
+  ['drink0', 'drink1', 'drink2', 'drink3'].forEach((id, idx) => {
+    const el = $(id);
+    if (!el) return;
+    const seatIdx = me >= 0 ? (me + idx) % 4 : idx;
+    const s = seats?.[seatIdx];
+    el.textContent = idx === 0 ? DRINKS[pref.drink] : (DRINKS[s?.drink] || DRINKS.cafe);
+  });
+}
+
+function playSfx(type) {
+  if (pref.mute) return;
+  try {
+    audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), gain = audioCtx.createGain();
+    o.type = type === 'shuffle' ? 'triangle' : type === 'toast' ? 'sine' : 'square';
+    o.frequency.value = type === 'shuffle' ? 190 : type === 'toast' ? 760 : 310;
+    gain.gain.value = type === 'toast' ? 0.08 : 0.04;
+    o.connect(gain); gain.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + (type === 'shuffle' ? 0.18 : 0.07));
+  } catch (e) {}
+}
+
+function syncMusic() {
+  clearInterval(musicTimer);
+  if (pref.mute || pref.music === 'off') return;
+  const notes = pref.music === 'pulse' ? [220, 277, 330, 277] : [196, 247, 294, 247];
+  let step = 0;
+  musicTimer = setInterval(() => {
+    if (pref.mute || pref.music === 'off' || document.hidden) return;
+    try {
+      audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+      const o = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      o.type = 'sine';
+      o.frequency.value = notes[step++ % notes.length];
+      gain.gain.value = 0.015;
+      o.connect(gain); gain.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + 0.16);
+    } catch (e) {}
+  }, pref.music === 'pulse' ? 650 : 1200);
+}
+
+function toastDrinks() {
+  playSfx('toast');
+  for (const id of ['drink0', 'drink2']) {
+    const el = $(id);
+    if (!el) continue;
+    el.classList.remove('toast');
+    void el.offsetWidth;
+    el.classList.add('toast');
+  }
+}
+
+function pushChat(text, sys = false) {
+  const log = $('chatLog');
+  if (!log) return;
+  const d = document.createElement('div');
+  d.className = 'chat-msg' + (sys ? ' sys' : '');
+  d.textContent = text;
+  log.append(d);
+  log.scrollTop = log.scrollHeight;
+}
+
+function startTurnBar() {
+  clearInterval(turnTimerId);
+  turnLeft = 100;
+  if ($('turnBar')) $('turnBar').style.width = '100%';
+  turnTimerId = setInterval(() => {
+    if (g?.status !== 'play') return;
+    turnLeft = Math.max(0, turnLeft - 2.5);
+    if ($('turnBar')) $('turnBar').style.width = turnLeft + '%';
+  }, 500);
+}
 
 // ----- Conexión (sin librerías) -----
 async function api(path, body, token) {
@@ -49,7 +145,6 @@ let renewing;
 async function session() {
   if (sess && sess.expires_at > Date.now() / 1000 + 60) return;
   renewing ||= (async () => {
-    // Si ya hay sesión, solo se renueva: así no se pierde el asiento
     sess = sess ? await api('/auth/v1/token?grant_type=refresh_token', { refresh_token: sess.refresh_token })
                 : await api('/auth/v1/signup', {});
     localStorage.sb = JSON.stringify(sess);
@@ -79,11 +174,13 @@ async function poll() {
 
 // ----- Inicio -----
 async function init() {
+  paintHud();
+  syncMusic();
   if (!SUPABASE_URL || !SUPABASE_KEY) return say('Faltan los datos de Supabase en app.js');
   sess = JSON.parse(localStorage.sb || 'null');
   await session();
   uid = sess.user.id;
-  say('Hola, ' + myName);
+  say('Hola, ' + (pref.nick || myName));
   $('create').disabled = $('join').disabled = false;
   const saved = sessionStorage.left ? null : (tg.initDataUnsafe?.start_param || localStorage.room);
   if (saved) join(saved).catch(fail);
@@ -98,14 +195,18 @@ async function create() {
 async function join(code) {
   code = code.trim().toUpperCase();
   if (!/^[A-Z0-9]{5}$/.test(code)) return say('El código tiene 5 caracteres');
-  await rpc('join_room', { p_code: code, p_name: myName });
+  await rpc('join_room', { p_code: code, p_name: pref.nick || myName });
   room = code; localStorage.room = code; delete sessionStorage.left;
   $('lobby').hidden = true; $('table').hidden = false;
+  pushChat(`Entraste a la sala ${room}`, true);
   poll();
 }
 
 // ----- Repartir (solo anfitrión) -----
 function deal() {
+  playSfx('shuffle');
+  countedHand = false;
+  toastedMatch = false;
   const deck = [...ALL];
   for (let i = 27; i > 0; i--) {
     const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1);
@@ -127,7 +228,6 @@ async function send(game, newHands = {}) {
   if (busy) return;
   busy = true;
   const at = version;
-  // Se pinta ya; el servidor confirma después
   g = game; hands = { ...hands, ...newHands }; hand = hands[me] || [];
   render();
   try {
@@ -141,6 +241,7 @@ async function send(game, newHands = {}) {
 const advance = (n, from) => { n.turn = (from + 1) % 4; n.turnUid = seats[n.turn].uid; };
 
 function play(t, side, who = me) {
+  playSfx('clack');
   const c = [...(g.chain || [])], e = ends(c), fit = sides(t, c);
   let [a, b] = t;
   if (e && side === 'L') c.unshift(b === e[0] ? a + b : b + a);
@@ -158,7 +259,7 @@ function play(t, side, who = me) {
 }
 
 function pass(who = me) {
-  const n = { ...g, msg: seats[who].name + ' pasó' };
+  const n = { ...g, msg: (seats[who]?.name || 'Jugador') + ' pasó' };
   advance(n, who);
   send(n);
 }
@@ -172,7 +273,6 @@ function botTurn() {
     botWaiting = false;
     if (busy || g.status !== 'play' || !seats[g.turn]?.bot) return;
     const who = g.turn, c = g.chain || [];
-    // Suelta primero los dobles y las fichas de más puntos
     const value = t => pts([t]) + (t[0] === t[1] ? 20 : 0);
     const best = (hands[who] || []).filter(playable).sort((a, b) => value(b) - value(a))[0];
     if (best) play(best, sides(best, c).R ? 'R' : 'L', who);
@@ -269,12 +369,16 @@ function render() {
   const us = me % 2, playing = g.status === 'play', mine = playing && g.turn === me && !busy;
   $('score').textContent = `Nos ${g.scores[us]} | Ellos ${g.scores[1 - us]} (a ${g.target})`;
 
+  const turnKey = `${version}:${g.turn}:${g.status}`;
+  if (turnKey !== lastTurnKey) { lastTurnKey = turnKey; startTurnBar(); }
+
   $('players').replaceChildren(...[0, 1, 2, 3].map(k => {
     const i = (me + k) % 4, s = seats[i], d = document.createElement('div');
     d.className = 'seat p' + k + (playing && g.turn === i ? ' turn' : '') + (s && !s.on ? ' off' : '');
     d.dataset.seat = i;
+    d.dataset.frame = k === 0 ? pref.frame : (s?.frame || 'classic');
     const name = document.createElement('span');
-    name.textContent = (s ? s.name : '…') + (k === 2 ? ' (pareja)' : '');
+    name.textContent = (k === 0 ? (pref.nick || s?.name || 'Tú') : (s ? s.name : '…')) + (k === 2 ? ' (pareja)' : '');
     d.append(name);
     if (k && g.counts) {
       const backs = document.createElement('div');
@@ -285,10 +389,23 @@ function render() {
     return d;
   }));
 
+  paintHud();
+
   const c = g.chain || [];
   $('board').replaceChildren(...c.map(t => tileEl(t, t[0] !== t[1])));
   $('msg').textContent = status(us);
   animate(c);
+
+  if (['end', 'match'].includes(g.status) && !countedHand) {
+    countedHand = true;
+    pref.plays += 1;
+    if (g.winner === us) pref.coins += 35;
+    savePref();
+    if (g.status === 'match' && g.winner === us && !toastedMatch) {
+      toastedMatch = true;
+      toastDrinks();
+    }
+  }
 
   $('hand').replaceChildren(...hand.map(t => {
     const el = tileEl(t, false, 'button');
@@ -315,6 +432,7 @@ function render() {
     button({ wait: 'Empezar', end: 'Siguiente mano', match: 'Nueva partida' }[g.status], deal);
 }
 
+// ----- Eventos UI -----
 $('create').onclick = () => create().catch(fail);
 $('join').onclick = () => join($('code').value).catch(fail);
 $('share').onclick = () => {
@@ -327,5 +445,54 @@ $('exit').onclick = async () => {
   sessionStorage.left = 1;
   location.reload();
 };
+
+$('openProfile')?.addEventListener('click', () => {
+  $('nickInput').value = pref.nick;
+  $('frameSelect').value = pref.frame;
+  $('drinkSelect').value = pref.drink;
+  $('musicSelect').value = pref.music;
+  $('profileModal').showModal();
+});
+$('saveProfile')?.addEventListener('click', () => {
+  pref.nick = ($('nickInput').value || myName).slice(0, 20);
+  pref.frame = $('frameSelect').value;
+  pref.drink = $('drinkSelect').value;
+  pref.music = $('musicSelect').value;
+  savePref();
+  syncMusic();
+  render();
+  $('profileModal').close();
+});
+$('dailyClaim')?.addEventListener('click', () => {
+  pref.coins += 100; pref.streak += 1; savePref();
+  say('Recompensa diaria reclamada (+100 monedas)');
+});
+$('buyEffect')?.addEventListener('click', () => {
+  if (pref.effectUnlocked) return;
+  if (pref.coins < 500) return say('Te faltan monedas para Remate Cadena');
+  pref.coins -= 500; pref.effectUnlocked = true; savePref();
+});
+$('rotateTable')?.addEventListener('click', () => $('arena').classList.toggle('rotated'));
+$('soundToggle')?.addEventListener('click', () => { pref.mute = !pref.mute; savePref(); syncMusic(); });
+$('chatToggle')?.addEventListener('click', () => { $('chatDrawer').hidden = !$('chatDrawer').hidden; });
+$('chatClose')?.addEventListener('click', () => { $('chatDrawer').hidden = true; });
+$('chatForm')?.addEventListener('submit', e => {
+  e.preventDefault();
+  const txt = $('chatInput').value.trim();
+  if (!txt) return;
+  pushChat(`${pref.nick}: ${txt}`);
+  $('chatInput').value = '';
+});
+document.querySelectorAll('.quick-chips button').forEach(b => {
+  b.addEventListener('click', () => pushChat(`${pref.nick}: ${b.dataset.say}`));
+});
+document.querySelectorAll('.bottom-nav button').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.bottom-nav button').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    if (b.dataset.tab === 'profile' || b.dataset.tab === 'audio') $('openProfile')?.click();
+    if (b.dataset.tab === 'shop') $('buyEffect')?.click();
+  });
+});
 
 init().catch(fail);
