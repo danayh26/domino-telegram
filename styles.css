@@ -14,12 +14,8 @@ input{text-align:center;text-transform:uppercase;letter-spacing:.3em}
 header{display:flex;gap:8px;align-items:center}
 header span{flex:1;font-weight:700}
 header button{padding:6px 10px}
-#players{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:.85rem}
-#players div{border:2px solid transparent;border-radius:8px;padding:5px 8px;background:#0004}
-#players .turn{border-color:var(--gold)}
-#players .off{opacity:.45}
-#board{flex:1;min-height:0;overflow:auto;background:var(--felt);border:6px solid #5a3820;border-radius:22px;display:flex;flex-wrap:wrap;align-content:safe center;justify-content:center;align-items:center;gap:2px;padding:8px}
-#board .tile{--u:clamp(20px,6.5vw,30px);animation:drop .2s ease-out}
+#board{grid-area:board;min-height:0;overflow:auto;background:var(--felt);border:6px solid #5a3820;border-radius:22px;display:flex;flex-wrap:wrap;align-content:safe center;justify-content:center;align-items:center;gap:2px;padding:8px}
+#board .tile{--u:clamp(20px,6.5vw,30px);}
 #msg{text-align:center;min-height:1.3em}
 #actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 #hand{display:flex;gap:4px;justify-content:center;flex-wrap:wrap;min-height:calc(var(--u)*2 + 10px);padding-top:8px}
@@ -35,3 +31,15 @@ header button{padding:6px 10px}
 #hand .tile.sel{transform:translateY(-8px);outline:3px solid var(--gold)}
 @keyframes drop{from{transform:scale(1.35);opacity:0}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#arena{flex:1;min-height:0;display:grid;gap:4px;grid-template:"x top y" auto "left board right" minmax(0,1fr) "z me w" auto/58px minmax(0,1fr) 58px}
+#players{display:contents}
+.seat{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:.75rem;text-align:center;border:2px solid transparent;border-radius:10px;padding:4px 2px;background:#0004;position:relative;min-width:0;overflow-wrap:anywhere}
+.p0{grid-area:me}.p1{grid-area:right}.p2{grid-area:top}.p3{grid-area:left}
+.seat.turn{border-color:var(--gold);animation:pulse 1s infinite alternate}
+.seat.off{opacity:.45}
+.seat.passed::after{content:"Paso";position:absolute;background:var(--gold);color:var(--ink);font-weight:700;border-radius:8px;padding:2px 8px;z-index:2}
+.backs{display:flex;gap:2px;justify-content:center}
+.backs b{width:11px;height:20px;border-radius:2px;background:var(--ivory);border:2px solid #5a3820}
+.p1 .backs,.p3 .backs{flex-direction:column}
+.p1 .backs b,.p3 .backs b{width:22px;height:11px}
+@keyframes pulse{to{box-shadow:0 0 12px var(--gold)}}
