@@ -1,0 +1,72 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>QvaDomino · prototipo</title><script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box;margin:0}html,body{height:100%;overflow:hidden}
+body{background:#17130f;color:#f7f1df;font-family:system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh;padding:8px;gap:6px}
+#t{flex:1;position:relative;overflow:hidden;touch-action:none;border:8px solid #6b4426;border-radius:20px;background:radial-gradient(#2f7a63,#0f4534)}
+.f{position:absolute;left:0;top:0;width:30px;height:56px;perspective:300px;cursor:grab}
+.c{width:100%;height:100%;border-radius:5px;position:relative;box-shadow:0 2px 0 #cdbf98,0 4px 0 #a8996f,0 7px 8px #0008;background:linear-gradient(135deg,#fffdf3,#e9dfc3)}
+.f.up .c{animation:v .35s}.f.off{opacity:.4}
+@keyframes v{from{transform:rotateY(180deg) translateY(-12px)}}
+.h{position:absolute;left:3px;right:3px;height:24px;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr)}
+.h+.h{top:30px;border-top:2px solid #222}.h:first-child{top:2px}
+.h i{margin:1.5px;border-radius:50%}.h i.on{background:#1b2220}
+#msg{text-align:center;font-weight:700;min-height:2.6em}
+nav{display:flex;gap:6px}button{flex:1;padding:12px;border:0;border-radius:12px;background:#f2b84b;font-weight:800;font-size:1rem}
+#big{position:absolute;inset:40% 0 auto;text-align:center;font-size:2.6rem;font-weight:900;color:#f2b84b;text-shadow:0 4px 10px #000;pointer-events:none;z-index:99}
+.shake{animation:s .35s}@keyframes s{20%{transform:translate(-7px,5px)}40%{transform:translate(6px,-4px)}60%{transform:translate(-4px,2px)}80%{transform:translate(2px,-1px)}}
+</style></head><body>
+<div id="t"><div id="big"></div></div><p id="msg">Toca Remover. También puedes mover las fichas con el dedo.</p>
+<nav><button id="b1">Remover</button><button id="b2">Repartir</button><button id="b3">Virar</button></nav>
+<script>
+window.Telegram?.WebApp?.expand?.();
+const $=id=>document.getElementById(id),T=$('t'),rnd=(a,b)=>a+Math.random()*(b-a);
+const PIPS=[[],[4],[2,6],[2,4,6],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]];
+const tiles=[];for(let a=0;a<7;a++)for(let b=a;b<7;b++){const el=document.createElement('div');el.className='f';el.innerHTML='<div class="c"></div>';T.append(el);tiles.push({el,v:[a,b],x:0,y:0,a:0,vx:0,vy:0,va:0})}
+let W,H,mode='mix',until=0,finger=null,timers=[],ac,last=0;
+const size=()=>{W=T.clientWidth-30;H=T.clientHeight-62};
+const draw=q=>q.el.style.transform=`translate(${q.x}px,${q.y}px) rotate(${q.a}deg)`;
+function clack(vol=.15){const n=performance.now();if(!ac||n-last<45)return;last=n;const b=ac.createBuffer(1,900,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<900;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/90);const s=ac.createBufferSource(),g=ac.createGain();g.gain.value=vol;s.buffer=b;s.connect(g).connect(ac.destination);s.start()}
+function face(q,show){q.el.firstChild.innerHTML=show?q.v.map(v=>'<div class="h">'+[0,1,2,3,4,5,6,7,8].map(i=>`<i class="${PIPS[v].includes(i)?'on':''}"></i>`).join('')+'</div>').join(''):'';q.el.classList.toggle('up',show)}
+function reset(){timers.forEach(clearTimeout);timers=[];$('big').textContent='';size();for(const q of tiles){q.owner=null;face(q,false);q.el.classList.remove('off');q.el.style.transition='';q.el.style.zIndex=''}}
+function mix(){reset();mode='mix';until=performance.now()+3000;$('msg').textContent='Removiendo…'}
+// Dos palmas con recorridos desiguales, en sentidos contrarios
+function frame(now){
+ if(mode==='mix'){
+  const t=now/1000,hands=[],gap=now<until?38:62;
+  if(now>until+300&&$("msg").textContent==="Removiendo…")$("msg").textContent="Listas. Toca Repartir.";
+  if(now<until)hands.push([W*(.5+.4*Math.sin(t*4.3)),H*(.5+.4*Math.sin(t*2.9+1))],[W*(.5-.4*Math.sin(t*3.7+2)),H*(.5-.4*Math.cos(t*3.1))]);
+  if(finger)hands.push(finger);
+  for(const q of tiles){
+   for(const[px,py,dx,dy]of hands){const ex=q.x-px,ey=q.y-py,d=Math.hypot(ex,ey)||1;if(d<60){const f=(60-d)/60;q.vx+=ex/d*f*2.2+(dx||0)*.12;q.vy+=ey/d*f*2.2+(dy||0)*.12;q.va+=(ex*q.vy-ey*q.vx)*.014*f}}
+   for(const o of tiles){const ex=q.x-o.x,ey=q.y-o.y,d=Math.hypot(ex,ey);if(o!==q&&d<gap){const f=(gap-d)/gap*.6;q.vx+=ex/(d||1)*f;q.vy+=ey/(d||1)*f;if(d<24&&Math.hypot(q.vx,q.vy)>2)clack(.07)}}
+   q.vx*=.85;q.vy*=.85;q.va*=.85;
+   q.x=Math.min(W-4,Math.max(4,q.x+q.vx));q.y=Math.min(H-4,Math.max(4,q.y+q.vy));q.a+=q.va;if(now>until&&now<until+900)q.vy+=(H*(tiles.indexOf(q)/28)-q.y)*.004;draw(q)}
+ }
+ requestAnimationFrame(frame)}
+const seatPos=(s,i)=>s===0?[W/2-102+i*34,H-2,0]:s===2?[W/2-102+i*34,2,0]:[s===1?W-17:17,H*.5-120+i*34,90];
+function give(q,s){const i=tiles.filter(o=>o.owner===s).length;q.owner=s;q.slot=i;[q.x,q.y,q.a]=seatPos(s,i);q.el.style.transition='transform .35s cubic-bezier(.2,.8,.3,1.2)';draw(q);clack(.25);if(s===0)face(q,true);count()}
+const n=s=>tiles.filter(q=>q.owner===s).length;
+function count(){$('msg').textContent=tiles.every(q=>q.owner!==null)?'¡Mesa repartida! Toca Virar.':`Arrastra tus fichas hacia abajo (${n(0)}/7)`}
+function deal(){if(mode==='deal')return;mode='deal';reset();count();
+ for(const s of[1,2,3]){let at=300;for(let i=0;i<7;i++){at+=rnd(350,900);timers.push(setTimeout(()=>{const free=tiles.filter(q=>q.owner===null&&!q.held);if(free.length)give(free[Math.random()*free.length|0],s)},at))}}}
+let held=null;
+const pos=e=>{const r=T.getBoundingClientRect();return[e.clientX-r.left-8-15,e.clientY-r.top-8-28]};
+T.onpointerdown=e=>{ac||=new(window.AudioContext||window.webkitAudioContext)();T.setPointerCapture(e.pointerId);const p=pos(e);
+ if(mode==='mix'){finger=[...p,0,0];return}
+ if(mode==='deal'&&n(0)<7){held=tiles.filter(q=>q.owner===null).reverse().find(q=>Math.hypot(q.x-p[0],q.y-p[1])<36);if(held){held.held=true;held.el.style.zIndex=9;held.el.style.transition=''}}};
+T.onpointermove=e=>{const p=pos(e);if(finger)finger=[...p,p[0]-finger[0],p[1]-finger[1]];if(held){[held.x,held.y]=p;held.a=0;draw(held)}};
+T.onpointerup=T.onpointercancel=()=>{finger=null;if(held){held.held=false;held.el.style.zIndex='';if(held.y>H-90)give(held,0);held=null}};
+function flip(){
+ if(!tiles.every(q=>q.owner!==null)){deal();timers.forEach(clearTimeout);for(const q of tiles.filter(q=>q.owner===null))give(q,[0,1,2,3].find(s=>n(s)<7))}
+ timers.forEach(clearTimeout);timers=[];mode='end';let sum=0;
+ $('big').textContent='¡Dominó!';T.classList.remove('shake');void T.offsetWidth;T.classList.add('shake');navigator.vibrate?.([60,40,30]);clack(.8);
+ [1,2,3,0].flatMap(s=>tiles.filter(q=>q.owner===s).sort((a,b)=>a.slot-b.slot)).forEach((q,k)=>timers.push(setTimeout(()=>{
+  $('big').textContent='';face(q,false);void q.el.offsetWidth;face(q,true);clack(.3);
+  if(q.owner%2)sum+=q.v[0]+q.v[1];else q.el.classList.add('off');
+  $('msg').textContent=`Fichas de los contrarios: ${sum} puntos`},900+k*130)))}
+$('b1').onclick=()=>{ac||=new(window.AudioContext||window.webkitAudioContext)();mix()};
+$('b2').onclick=deal;$('b3').onclick=()=>{if(mode!=='end')flip()};
+size();tiles.forEach((q,i)=>{q.x=(i%7)*W/6.4+4;q.y=H*.2+(i/7|0)*66;draw(q)});requestAnimationFrame(frame);
+</script></body></html>
