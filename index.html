@@ -273,6 +273,10 @@ body{background:linear-gradient(180deg,#56604a 0,#2b261f 22%,#17130f 100%)}
 .shop i{width:34px;height:52px;border-radius:6px;box-shadow:0 4px 8px #000a}
 .shop small{color:var(--gold)}
 .shop>button{background:var(--gold);color:#1b2220}
+
+.tip{position:absolute;z-index:8;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;border:3px solid var(--gold);background:#f2b84bcc;color:#1b2220;font-size:1.3rem;font-weight:900;padding:0;animation:latir .7s infinite alternate}
+@keyframes latir{to{transform:scale(1.18);box-shadow:0 0 16px var(--gold)}}
+.drink-slot.brindis{border-color:var(--gold);animation:latir .6s infinite alternate}
 </style>
 </head>
 <body>
@@ -814,7 +818,7 @@ function animate(c) {
 }
 
 // ----- Fichas que se mueven solas: revolver, repartir y cierre -----
-let shuffled = '', counted = '', picking = false, picked = 0, took = [0, 0, 0, 0], spots = [], run = 0;
+let shuffled = '', counted = '', picking = false, picked = 0, took = [0, 0, 0, 0], spots = [], run = 0, tips = {};
 const wait = ms => new Promise(r => setTimeout(r, ms)), rnd = (a, b) => a + Math.random() * (b - a);
 const put = (q, x, y, a) => { q.x = x; q.y = y; q.a = a; q.el.style.transform = `translate(${x - q.w / 2}px,${y - q.h / 2}px) rotate(${a}deg)`; };
 function piece(layer, v, k, up) {
@@ -887,7 +891,7 @@ async function startDeal() {
           const dx = q.x - px, dy = q.y - py, d = Math.hypot(dx, dy) || 1;
           if (d < 55) { const f = (55 - d) / 55, m = old[i] || [px, py]; q.vx += dx / d * f * 2.5 + (px - m[0]) * f * .35; q.vy += dy / d * f * 2.5 + (py - m[1]) * f * .35; q.va += rnd(-5, 5) * f; }
         });
-        const pull = palms.length ? .006 : .02;
+        const pull = palms.length ? .005 : 0;
         q.vx += (W / 2 - q.x) * pull; q.vy += (H / 2 - q.y) * pull * .8;
         q.vx *= .87; q.vy *= .87; q.va *= .86; q.x += q.vx; q.y += q.vy; q.a += q.va;
       }
@@ -1076,22 +1080,27 @@ function drawChainCanvas(c) {
   const a = found < 0 ? Math.floor(c.length / 2) : found;
   const flip = t => t[1] + t[0];
   const first = c[a], cx = W / 2, cy = H / 2, dblFirst = first[0] === first[1];
-  drawTile(flip(first), cx, cy, dblFirst);
+  const laid = [];
+  const lay = (t, x, y, horiz) => laid.push({ t, x, y, horiz });
+  lay(flip(first), cx, cy, dblFirst);
   const walk = (list, start, side) => {
-    let dir = start, x = cx, y = cy + start * (dblFirst ? S : L) / 2, half = (dblFirst ? L : S) / 2;
+    let dir = start, x = cx, y = cy + start * (dblFirst ? S : L) / 2, half = (dblFirst ? L : S) / 2, turned = false;
     for (const [n, t] of list.entries()) {
-      const dbl = t[0] === t[1], h = dbl ? S : L;
+      // el doble que sigue a una curva va vertical, en línea
+      const dbl = t[0] === t[1] && !turned, h = dbl ? S : L;
+      turned = false;
       const room = dir > 0 ? H - pad - y : y - pad, next = list[n + 1];
       const early = room < 2 * L + S && !dbl && !(next && next[0] === next[1]);
       if (h > room || early) {
         const ty = y - dir * S / 2, tx = x + side * (half + G + L / 2);
-        drawTile(t, tx, ty, true);
+        lay(t, tx, ty, true);
+        turned = true;
         x = tx + side * (L - S) / 2;
         y = ty - dir * S / 2;
         dir = -dir;
         half = S / 2;
       } else {
-        drawTile(dir === start ? flip(t) : t, x, y + dir * (G + h / 2), dbl);
+        lay(dir === start ? flip(t) : t, x, y + dir * (G + h / 2), dbl);
         y += dir * (G + h);
         half = (dbl ? L : S) / 2;
       }
@@ -1099,6 +1108,12 @@ function drawChainCanvas(c) {
   };
   walk(c.slice(a + 1), -1, 1);
   walk(c.slice(0, a).reverse(), 1, -1);
+  const edge = (axis, sign) => Math.max(...laid.map(p => sign * p[axis] + (p.horiz === (axis === 'x') ? L : S) / 2));
+  ctx.translate(W / 2 - (edge('x', 1) - edge('x', -1)) / 2, H / 2 - (edge('y', 1) - edge('y', -1)) / 2);
+  laid.forEach(p => drawTile(p.t, p.x, p.y, p.horiz));
+  // posición de cada punta (izquierda y derecha) para tocarla en la mesa
+  const rightCount = c.length - a - 1, last = spots.length - 1;
+  tips = { L: spots[a ? last : 0], R: spots[rightCount] };
 
   ctx.restore();
 }
@@ -1166,14 +1181,21 @@ function render() {
   }));
 
   $('actions').replaceChildren();
-  if (mine && sel) {
+  document.querySelectorAll('.tip').forEach(b => b.remove());
+  if (mine && sel && tips.L) {
     const e = ends(c);
-    button('Izquierda (' + e[0] + ')', () => play(sel, 'L'));
-    button('Derecha (' + e[1] + ')', () => play(sel, 'R'));
+    ['L', 'R'].forEach((side, n) => {
+      const b = document.createElement('button'), shift = c.length === 1 ? (n ? -40 : 40) : 0;
+      b.className = 'tip'; b.textContent = e[n];
+      b.setAttribute('aria-label', 'Poner en el ' + e[n]);
+      b.style.left = tips[side].x + 'px'; b.style.top = tips[side].y + shift + 'px';
+      b.onclick = () => play(sel, side);
+      $('board').append(b);
+    });
+    $('msg').textContent = 'Toca en la mesa la punta donde la quieres';
   }
   if (mine && !picking && hand.length && !hand.some(playable)) button('Paso', () => pass());
-  if (['end', 'match'].includes(g.status) && g.winner === us && toastHand !== JSON.stringify(g.rest))
-    button('🥂 Chocar vasos', () => { toastHand = JSON.stringify(g.rest); clink(me); shareDrink(Date.now() % 1000000000); render(); });
+  $('drink0').classList.toggle('brindis', canToast());
   if (host && g.status === 'wait' && Object.keys(seats).length < 4)
     button('Completar con bots', () => rpc('add_bots', { p_code: room }).then(sync).catch(fail));
   if (host && Object.keys(seats).length === 4 && ['wait', 'end', 'match'].includes(g.status))
@@ -1337,7 +1359,11 @@ document.querySelectorAll('.bottom-nav button').forEach(b => {
   });
 });
 
-$('drink0').onclick = chooseDrink;
+const canToast = () => !!g && me >= 0 && ['end', 'match'].includes(g.status) && g.winner === me % 2 && toastHand !== JSON.stringify(g.rest);
+$('drink0').onclick = () => {
+  if (!canToast()) return chooseDrink();
+  toastHand = JSON.stringify(g.rest); clink(me); shareDrink(Date.now() % 1000000000); render();
+};
 init().catch(fail);
 </script>
 </body>
