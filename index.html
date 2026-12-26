@@ -298,6 +298,25 @@ body{background:linear-gradient(180deg,#56604a 0,#2b261f 22%,#17130f 100%)}
 #hand .tile.no{opacity:.48}
 .stage.pickable{pointer-events:auto;touch-action:none}
 .dorso{border:1px solid #9d9072}
+
+/* mesa lo más grande posible y casi sin botones */
+main#table{padding:4px;gap:3px}
+#rotateTable,#chatToggle,.hud-actions:not(.open)>button:not(#menu){display:none}
+#score{font-size:.75rem;padding:2px 8px;border-width:2px}
+.table-hud{min-height:34px}
+.turn-bar-wrap{height:4px;flex:none}
+#arena{padding:2px;gap:1px;margin-bottom:6px;grid-template:"d3 top d2" 56px "left board right" minmax(0,1fr) "d0 me d1" 30px/40px minmax(0,1fr) 40px}
+#board{border-width:4px}
+.drink-slot img{max-width:40px;max-height:48px}
+.drink-slot,#drink0{width:38px;height:18px}
+#msg{position:absolute;left:44px;right:44px;bottom:calc(var(--u)*2 + 74px);height:auto;max-height:5em;font-size:.75rem;z-index:15;pointer-events:none;text-shadow:0 1px 3px #000,0 0 8px #000}
+#actions{position:absolute;left:0;right:0;top:45%;height:auto;flex-wrap:wrap;z-index:20;pointer-events:none}
+#actions button{pointer-events:auto}
+#arena{grid-template:"d3 top d2" 56px "left board right" minmax(0,1fr) "d0 me d1" 30px/42px minmax(0,1fr) 42px}
+.p1,.p3{gap:0}
+.p1>span,.p3>span{font-size:.68rem;padding:6px 0;line-height:1.1}
+.seat.p1 .backs,.seat.p3 .backs{padding:2px}
+.seat.p1 .backs b,.seat.p3 .backs b{width:15px;height:17px;box-shadow:2px 2px 0 #9d9278}
 </style>
 </head>
 <body>
@@ -363,6 +382,7 @@ body{background:linear-gradient(180deg,#56604a 0,#2b261f 22%,#17130f 100%)}
   <header class="table-hud">
     <span id="score"></span>
     <div class="hud-actions">
+      <button type="button" id="menu" onclick="this.parentNode.classList.toggle('open')">☰</button>
       <button type="button" id="rotateTable" title="Girar mesa">↻</button>
       <button type="button" id="soundToggle" title="Sonido">🔊</button>
       <button type="button" id="chatToggle" title="Chat">💬</button>
@@ -661,10 +681,11 @@ async function api(path, body, token) {
 }
 let renewing;
 async function session() {
-  if (sess && sess.expires_at > Date.now() / 1000 + 60) return;
+  if (sess && sess.until > Date.now() + 60000) return;
   renewing ||= (async () => {
     sess = sess ? await api('/auth/v1/token?grant_type=refresh_token', { refresh_token: sess.refresh_token })
                 : await api('/auth/v1/signup', {});
+    sess.until = Date.now() + (sess.expires_in || 3600) * 1000;
     localStorage.sb = JSON.stringify(sess);
   })().finally(() => { renewing = null; });
   await renewing;
@@ -684,10 +705,12 @@ async function sync() {
   await settle();
   botTurn();
 }
+let wait429 = false;
 async function poll() {
   try { if (!document.hidden) await sync(); }
-  catch (e) { say('Sin conexión, reintentando…'); seen = ''; }
-  setTimeout(poll, 1200);
+  catch (e) { say(/rate limit/i.test(e.message) ? 'Servidor ocupado, esperando…' : 'Sin conexión, reintentando…'); seen = ''; wait429 = /rate limit/i.test(e.message); }
+  setTimeout(poll, wait429 ? 20000 : 1500);
+  wait429 = false;
 }
 
 // ----- Inicio -----
@@ -1008,7 +1031,7 @@ function tally() {
 }
 
 // ----- Tu mano -----
-let order = [], drag = null;
+let order = [], drag = null, passing = false;
 const turned = new Set();
 function tap(t) {
   if (picking || !g || g.status !== 'play' || g.turn !== me || busy || !playable(t)) return;
@@ -1034,7 +1057,16 @@ const drop = e => {
   drag = null;
   if (e.type === 'pointercancel') { render(); return; }
   if (!moved) { render(); tap(t); return; }
-  if (Math.abs(dy) > 25 && Math.abs(dy) > Math.abs(dx)) turned.has(t) ? turned.delete(t) : turned.add(t);
+  const b = $('board').getBoundingClientRect(), over = e.clientX > b.left && e.clientX < b.right && e.clientY > b.top && e.clientY < b.bottom;
+  if (over) {
+    render();
+    if (picking || g.status !== 'play' || g.turn !== me || busy || !playable(t)) return;
+    const c = g.chain || [], fits = sides(t, c);
+    const far = side => tips[side] ? Math.hypot(e.clientX - b.left - tips[side].x, e.clientY - b.top - tips[side].y) : 0;
+    play(t, fits.L && fits.R ? (far('L') < far('R') ? 'L' : 'R') : fits.R ? 'R' : 'L');
+    return;
+  }
+  if (dy > 25 && dy > Math.abs(dx)) turned.has(t) ? turned.delete(t) : turned.add(t);
   else {
     const others = [...$('hand').children].filter(el => el.dataset.t !== t);
     const at = others.filter(el => { const r = el.getBoundingClientRect(); return r.x + r.width / 2 < e.clientX; }).length;
@@ -1191,6 +1223,9 @@ function drawChainCanvas(c) {
   };
   walk(c.slice(a + 1), -1, 1);
   walk(c.slice(0, a).reverse(), 1, -1);
+  const reach = axis => Math.max(...laid.map(p => Math.abs(p[axis] - (axis === 'x' ? cx : cy)) + (p.horiz === (axis === 'x') ? L : S) / 2));
+  const fit = Math.min(1, (W / 2 - 4) / reach('x'), (H / 2 - 4) / reach('y'));
+  ctx.translate(cx, cy); ctx.scale(fit, fit); ctx.translate(-cx, -cy);
   laid.forEach(p => drawTile(p.t, p.x, p.y, p.horiz));
   // posición de cada punta (izquierda y derecha) para tocarla en la mesa
   const rightCount = c.length - a - 1, last = spots.length - 1;
@@ -1273,7 +1308,11 @@ function render() {
     });
     $('msg').textContent = 'Toca en la mesa la punta donde la quieres';
   }
-  if (mine && !picking && hand.length && !hand.some(playable)) button('Paso', () => pass());
+  if (mine && !picking && !passing && hand.length && !hand.some(playable)) {
+    passing = true;
+    $('msg').textContent = 'No llevas: pasas';
+    setTimeout(() => { passing = false; if (g.status === 'play' && g.turn === me && !hand.some(playable)) pass(); }, 1300);
+  }
   $('drink0').classList.toggle('brindis', canToast());
   if (host && g.status === 'wait' && Object.keys(seats).length < 4)
     button('Completar con bots', () => rpc('add_bots', { p_code: room }).then(sync).catch(fail));
